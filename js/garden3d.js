@@ -1016,157 +1016,88 @@ export class Garden3D {
   ensureFlowerAssets() {
     if (this.flowerAssets) return this.flowerAssets;
 
-    const speciesKeys = ['sunflower', 'daisy', 'tulip', 'rose', 'sakura'];
-    const crownTextures = {};
-    for (const key of speciesKeys) {
-      crownTextures[key] = [
-        this.createCute2DFlowerTexture(key, 0),
-        this.createCute2DFlowerTexture(key, 1),
-      ];
+    const loader = new THREE.TextureLoader();
+    const h = 3.18;
+
+    // Exact proportions & face-center coordinates for all 5 custom illustrated flower PNGs
+    const specs = {
+      sunflower: { file: 'assets/sunflower.png', aspect: 0.6641, cx: 0.5029, cy: 0.3350, faceR: 0.49 },
+      tulip:     { file: 'assets/tulip.png',     aspect: 0.5938, cx: 0.4600, cy: 0.3426, faceR: 0.45 },
+      rose:      { file: 'assets/rose.png',      aspect: 0.6348, cx: 0.4604, cy: 0.3940, faceR: 0.44 },
+      daisy:     { file: 'assets/daisy.png',     aspect: 0.7480, cx: 0.5420, cy: 0.3269, faceR: 0.46 },
+      sakura:    { file: 'assets/sakura.png',    aspect: 0.6602, cx: 0.5121, cy: 0.3187, faceR: 0.44 },
+    };
+
+    const sprites = {};
+    for (const [key, cfg] of Object.entries(specs)) {
+      const tex = loader.load(cfg.file);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const w = h * cfg.aspect;
+      const geo = new THREE.PlaneGeometry(w, h);
+      geo.translate(0, h * 0.5, 0);
+      sprites[key] = {
+        tex,
+        geo,
+        faceX: (cfg.cx - 0.5) * w,
+        faceY: (1 - cfg.cy) * h,
+        faceR: cfg.faceR,
+      };
     }
 
-    const leafGeo = new THREE.PlaneGeometry(0.46, 0.78);
-    leafGeo.translate(0, 0.39, 0);
-
-    // Load user's custom illustrated sunflower PNG (transparent full flower + stem + leaves)
-    const sunflowerImgTex = new THREE.TextureLoader().load('assets/sunflower.png');
-    sunflowerImgTex.colorSpace = THREE.SRGBColorSpace;
-    const sunflowerCardGeo = new THREE.PlaneGeometry(2.12, 3.18);
-    sunflowerCardGeo.translate(0, 3.18 * 0.5, 0);
-
-    this.flowerAssets = {
-      crownGeo: new THREE.PlaneGeometry(2.38, 2.38),
-      sunflowerCardGeo,
-      sunflowerImgTex,
-      leafGeo,
-      leafMat: new THREE.MeshBasicMaterial({
-        map: this.createCute2DLeafTexture(),
-        transparent: true,
-        alphaTest: 0.25,
-        side: THREE.DoubleSide,
-      }),
-      crownTextures,
-    };
+    this.flowerAssets = { sprites };
     return this.flowerAssets;
   }
 
-  // Build one lightweight, super cute colorful 2D-crowned flower for a student
+  // Build one lightweight custom-illustrated 2.5D flower for a student
   buildFlowerObject(student, position) {
     const assets = this.ensureFlowerAssets();
-    const speciesKey = assets.crownTextures[student.flowerType] ? student.flowerType : 'sunflower';
+    const speciesKey = assets.sprites[student.flowerType] ? student.flowerType : 'sunflower';
+    const sp = assets.sprites[speciesKey];
 
     const root = new THREE.Group();
     root.position.copy(position);
 
     // Slight organic height variation
-    const heightJitter = Math.abs(Math.sin(position.x * 3.1 + position.z)) * 0.35;
-    let stemHeight = 1.65 + heightJitter;
-    let baseHeadRotX = -0.58;
+    const heightJitter = Math.abs(Math.sin(position.x * 3.1 + position.z)) * 0.28;
+    const cardScale = 0.94 + heightJitter * 0.32;
+    const stemHeight = sp.faceY * cardScale;
+    const baseHeadRotX = -0.22;
 
     const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0, 0);
+    headGroup.rotation.x = baseHeadRotX;
+    headGroup.scale.setScalar(cardScale);
+    root.add(headGroup);
+
     const petalGroup = new THREE.Group();
-    let petalMat;
-    let crownMesh;
-    let faceMesh;
-    let hitbox;
+    headGroup.add(petalGroup);
 
-    if (speciesKey === 'sunflower') {
-      // Full illustrated custom sunflower card (crown + brown center + stem + 2 leaves)
-      const cardScale = 0.94 + heightJitter * 0.3;
-      stemHeight = 2.115 * cardScale;
-      baseHeadRotX = -0.22;
+    const petalMat = new THREE.MeshBasicMaterial({
+      map: sp.tex,
+      transparent: true,
+      alphaTest: 0.15,
+      side: THREE.DoubleSide,
+    });
+    const crownMesh = new THREE.Mesh(sp.geo, petalMat);
+    crownMesh.userData.studentId = student.id;
+    petalGroup.add(crownMesh);
 
-      headGroup.position.set(0, 0, 0);
-      headGroup.rotation.x = baseHeadRotX;
-      headGroup.scale.setScalar(cardScale);
-      root.add(headGroup);
+    // Circular Student Face Disc nestled cleanly over the flower's face center
+    const faceTex = this.createFaceTexture(student.photo);
+    const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
+    const faceMesh = new THREE.Mesh(new THREE.CircleGeometry(sp.faceR, 28), faceMat);
+    faceMesh.position.set(sp.faceX, sp.faceY, 0.03);
+    faceMesh.userData.studentId = student.id;
+    headGroup.add(faceMesh);
 
-      headGroup.add(petalGroup);
-      petalMat = new THREE.MeshBasicMaterial({
-        map: assets.sunflowerImgTex,
-        transparent: true,
-        alphaTest: 0.15,
-        side: THREE.DoubleSide,
-      });
-      crownMesh = new THREE.Mesh(assets.sunflowerCardGeo, petalMat);
-      crownMesh.userData.studentId = student.id;
-      petalGroup.add(crownMesh);
-
-      // Circular Student Face Disc positioned precisely over the sunflower's brown center
-      const faceTex = this.createFaceTexture(student.photo);
-      const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-      faceMesh = new THREE.Mesh(new THREE.CircleGeometry(0.49, 28), faceMat);
-      faceMesh.position.set(0.006, 2.115, 0.03);
-      faceMesh.userData.studentId = student.id;
-      headGroup.add(faceMesh);
-
-      hitbox = new THREE.Mesh(
-        new THREE.SphereGeometry(0.98, 8, 8),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      hitbox.position.set(0, 2.115, 0);
-      hitbox.userData.studentId = student.id;
-      headGroup.add(hitbox);
-    } else {
-      // Deterministic cute color variant per student name
-      const variantIdx = (student.name.charCodeAt(0) || 0) % 2;
-      const crownTex = assets.crownTextures[speciesKey][variantIdx];
-
-      // Lightweight green stem (stops cleanly behind the tilted flower head so it never pokes through the face)
-      const stemLen = stemHeight - 0.14;
-      const stemGeo = new THREE.CylinderGeometry(0.052, 0.075, stemLen, 6);
-      stemGeo.translate(0, stemLen * 0.5, -0.05);
-      const stemMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
-      const stem = new THREE.Mesh(stemGeo, stemMat);
-      stem.castShadow = true;
-      root.add(stem);
-
-      // 2 Cute 2D Illustrated Leaves
-      const leaf1 = new THREE.Mesh(assets.leafGeo, assets.leafMat);
-      leaf1.position.set(0.05, stemHeight * 0.36, 0.02);
-      leaf1.rotation.set(0.25, 0.2, -0.95);
-      root.add(leaf1);
-
-      const leaf2 = new THREE.Mesh(assets.leafGeo, assets.leafMat);
-      leaf2.position.set(-0.05, stemHeight * 0.52, -0.02);
-      leaf2.rotation.set(0.2, -0.25, 0.98);
-      leaf2.scale.setScalar(0.88);
-      root.add(leaf2);
-
-      // Flower Head Group (tilted slightly upward so cute 2D petals & faces shine brightly)
-      headGroup.position.set(0, stemHeight, 0);
-      headGroup.rotation.x = baseHeadRotX;
-      root.add(headGroup);
-
-      // Single lightweight 2D illustrated colorful flower crown
-      headGroup.add(petalGroup);
-
-      petalMat = new THREE.MeshBasicMaterial({
-        map: crownTex,
-        transparent: true,
-        alphaTest: 0.15,
-        side: THREE.DoubleSide,
-      });
-      crownMesh = new THREE.Mesh(assets.crownGeo, petalMat);
-      crownMesh.userData.studentId = student.id;
-      petalGroup.add(crownMesh);
-
-      // Circular Student Face Disc nestled cleanly in the center of the 2D flower
-      const faceTex = this.createFaceTexture(student.photo);
-      const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-      faceMesh = new THREE.Mesh(new THREE.CircleGeometry(0.47, 28), faceMat);
-      faceMesh.position.z = 0.03;
-      faceMesh.userData.studentId = student.id;
-      headGroup.add(faceMesh);
-
-      // Invisible larger click hitbox for easy clicking
-      hitbox = new THREE.Mesh(
-        new THREE.SphereGeometry(0.98, 8, 8),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      hitbox.userData.studentId = student.id;
-      headGroup.add(hitbox);
-    }
+    // Invisible larger click hitbox for easy clicking
+    const hitbox = new THREE.Mesh(
+      new THREE.SphereGeometry(0.98, 8, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitbox.position.set(sp.faceX, sp.faceY, 0);
+    hitbox.userData.studentId = student.id;
+    headGroup.add(hitbox);
 
     // Subtle ground halo ring (visible when picked or winner)
     const haloGeo = new THREE.RingGeometry(0.65, 0.88, 28);
@@ -1200,7 +1131,7 @@ export class Garden3D {
       headGroup,
       petalGroup,
       petalMat,
-      faceMat: faceMesh.material,
+      faceMat,
       halo,
       labelSprite,
       stemHeight,
