@@ -824,11 +824,9 @@ export class Garden3D {
     // Status prefix + Name
     let prefix = '';
     if (student.absent) prefix = '💤 ';
-    else if (student.stars >= 3) prefix = '👑 ';
     else if (student.picked) prefix = '✅ ';
 
-    const starSuffix = student.stars > 0 ? `  ⭐${student.stars}` : '';
-    const fullText = `${prefix}${student.name}${starSuffix}`;
+    const fullText = `${prefix}${student.name}`;
 
     ctx.font = '800 34px Nunito, sans-serif';
     ctx.fillStyle = textColor;
@@ -1509,7 +1507,7 @@ export class Garden3D {
     this.trailParticles.push({ mesh, life: 0.65, maxLife: 0.65 });
   }
 
-  // Launch 1..N butterflies with slower, graceful suspenseful decoy teases, then land on winners!
+  // Launch 1..N butterflies along a graceful scenic flight arc directly to the chosen flower(s)
   // When keepPrevious=true, butterflies and highlighted flowers from earlier rounds remain in the garden.
   launchButterflies(winnerIds, eligibleIds, specialKind = null, keepPrevious = false) {
     if (!keepPrevious) {
@@ -1517,8 +1515,7 @@ export class Garden3D {
       this.clearWinnersHighlight();
     }
 
-    const duration = 8.2; // slower, graceful & suspenseful flight
-    const decoyPool = eligibleIds.filter((id) => !winnerIds.includes(id));
+    const duration = 6.2; // smooth, graceful flight around the garden
     const paletteOffset = this.butterflies.length;
     const newlyAdded = [];
 
@@ -1530,63 +1527,17 @@ export class Garden3D {
       const creature = this.createCreature(kind, paletteOffset + idx);
       this.scene.add(creature.group);
 
-      // Pick 1-2 decoy flowers for playful "pha bẻ lái"
-      const decoys = [];
-      const shuffledDecoys = [...decoyPool].sort(() => Math.random() - 0.5);
-      if (shuffledDecoys.length >= 2) {
-        decoys.push(this.flowers.get(shuffledDecoys[0]), this.flowers.get(shuffledDecoys[1]));
-      } else if (shuffledDecoys.length === 1) {
-        decoys.push(this.flowers.get(shuffledDecoys[0]));
-      }
+      // Build graceful scenic 3D flight spline swirling over the garden directly to the chosen flower
+      const entryAngle = ((paletteOffset + idx) / Math.max(winnerIds.length + paletteOffset, 1)) * Math.PI * 2 + Math.random() * 0.9;
+      const startPt = new THREE.Vector3(Math.cos(entryAngle) * 18, 10.0 + idx * 0.6, Math.sin(entryAngle) * 18);
+      const arc1 = new THREE.Vector3(Math.cos(entryAngle + 1.1) * 9.5, 6.4, Math.sin(entryAngle + 1.1) * 9.5);
+      const arc2 = new THREE.Vector3(Math.cos(entryAngle + 2.4) * 6.5, 5.2, Math.sin(entryAngle + 2.4) * 6.5);
 
-      // Build smooth 3D spline points
-      const entryAngle = ((paletteOffset + idx) / Math.max(winnerIds.length + paletteOffset, 1)) * Math.PI * 2 + Math.random() * 0.8;
-      const startPt = new THREE.Vector3(Math.cos(entryAngle) * 18, 10.5 + idx * 0.6, Math.sin(entryAngle) * 18);
-      const midSky = new THREE.Vector3(Math.cos(entryAngle + 1.2) * 7.5, 6.8, Math.sin(entryAngle + 1.2) * 7.5);
-
-      const points = [startPt, midSky];
-      const teaseEvents = [];
-
-      decoys.forEach((dec) => {
-        if (!dec) return;
-        const dp = dec.root.position;
-        const hoverPt = new THREE.Vector3(dp.x, dec.stemHeight + 0.72, dp.z + 0.15);
-        points.push(hoverPt);
-        const hoverPointIndex = points.length - 1;
-        // Swerve away dramatically!
-        const swervePt = new THREE.Vector3(
-          dp.x + (Math.random() - 0.5) * 5.2,
-          dec.stemHeight + 3.6,
-          dp.z + (Math.random() - 0.5) * 5.2
-        );
-        points.push(swervePt);
-        teaseEvents.push({
-          flower: dec,
-          hoverPointIndex,
-          zoomInT: 0,
-          triggerT: 0,
-          zoomOutT: 0,
-          zoomedIn: false,
-          fired: false,
-          zoomedOut: false,
-        });
-      });
-
-      // Final swoop onto the true winner's flower top
       const wp = winFlower.root.position;
-      const preLand = new THREE.Vector3(wp.x + 1.2, winFlower.stemHeight + 2.6, wp.z + 1.3);
+      const preLand = new THREE.Vector3(wp.x + 1.4, winFlower.stemHeight + 2.7, wp.z + 1.5);
       const landPt = new THREE.Vector3(wp.x, winFlower.stemHeight + 0.62, wp.z + 0.18);
-      points.push(preLand, landPt);
 
-      // Compute exact curve parameters for each decoy tease + camera zoom-in / zoom-out
-      const totalSegs = Math.max(1, points.length - 1);
-      for (const ev of teaseEvents) {
-        const exactT = ev.hoverPointIndex / totalSegs;
-        ev.zoomInT = Math.max(0.08, exactT - 0.085);
-        ev.triggerT = exactT;
-        ev.zoomOutT = Math.min(0.86, exactT + 0.085);
-      }
-
+      const points = [startPt, arc1, arc2, preLand, landPt];
       const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.45);
 
       const bObj = {
@@ -1597,7 +1548,7 @@ export class Garden3D {
         t: 0,
         duration: duration + idx * 0.25,
         landed: false,
-        teaseEvents,
+        teaseEvents: [],
         trailAcc: 0,
         isSpecial: Boolean(kind !== 'normal'),
         isLeadCamera: idx === 0,

@@ -13,12 +13,12 @@ import {
 
 const SPECIAL_PERKS = {
   rainbow: [
-    { title: 'Bướm Cầu Vồng: Nhân đôi điểm thưởng (x2 ⭐)!', starAmount: 2 },
-    { title: 'Bướm Cầu Vồng: Quyền nhờ 1 bạn trợ giúp!', starAmount: 1 },
-    { title: 'Bướm Cầu Vồng: Đặc quyền miễn trả lời hoặc +2 ⭐!', starAmount: 2 },
+    { title: 'Bướm Cầu Vồng: Quyền nhờ 1 bạn trợ giúp!' },
+    { title: 'Bướm Cầu Vồng: Đặc quyền miễn trả lời 1 lượt!' },
+    { title: 'Bướm Cầu Vồng: Được chọn thêm 1 bạn cùng trả lời!' },
   ],
   bee: [
-    { title: 'Ong Vàng May Mắn: Thưởng nóng +2 ⭐ khi hoàn thành!', starAmount: 2 },
+    { title: 'Ong Vàng May Mắn: Khách mời đặc biệt ghé thăm!' },
   ],
 };
 
@@ -76,7 +76,6 @@ const singlePhotoStatus = document.getElementById('singlePhotoStatus');
 const btnAddStudent = document.getElementById('btnAddStudent');
 const studentListContainer = document.getElementById('studentListContainer');
 const drawerStudentCount = document.getElementById('drawerStudentCount');
-const btnResetStars = document.getElementById('btnResetStars');
 const btnFill30Demo = document.getElementById('btnFill30Demo');
 const secretIndicatorDot = document.getElementById('secretIndicatorDot');
 const secretDrawerNotice = document.getElementById('secretDrawerNotice');
@@ -166,10 +165,6 @@ const garden = new Garden3D(canvasContainer, {
     // Completely stealthy: no sound, no banner, no visual change on the 3D flower!
     toggleSecretStudent(studentId);
   },
-  onTease: (student) => {
-    soundEngine.playTease();
-    showBanner('🦋', `Suýt chút nữa là ${student.name} rồi...!`, false, 1500);
-  },
 });
 
 // UI Rendering
@@ -229,7 +224,6 @@ function renderStudentDrawerList() {
       <div class="student-name-text">${stu.absent ? '💤 ' : ''}${stu.name}</div>
       <div class="student-sub">
         <span>${fLabel}</span>
-        <span>• ⭐ ${stu.stars}</span>
         ${stu.picked ? '<span>• ✅ Đã gọi</span>' : ''}
       </div>
     `;
@@ -455,7 +449,6 @@ function showWinnerModal(winners, special, roundNum = 1) {
       : `🎉 ${roundPrefix}Bướm đã đậu trên bông hoa của...`;
 
   winnerList.innerHTML = '';
-  const starBonus = special ? special.starAmount : 1;
 
   for (const stu of winners) {
     const item = document.createElement('div');
@@ -467,26 +460,9 @@ function showWinnerModal(winners, special, roundNum = 1) {
         <img src="${stu.photo}" alt="${stu.name}" />
       </div>
       <div class="winner-name">${stu.name}</div>
-      <div class="winner-meta">${fLabel} • ⭐ ${stu.stars}</div>
+      <div class="winner-meta">${fLabel}</div>
     `;
 
-    const starBtn = document.createElement('button');
-    starBtn.className = 'star-reward-btn';
-    starBtn.textContent = `⭐ Thưởng +${starBonus} sao`;
-    starBtn.addEventListener('click', () => {
-      stu.stars += starBonus;
-      persist();
-      garden.updateStudentVisual(stu);
-      updateStatsAndDrawer();
-      soundEngine.playStar();
-      const metaEl = item.querySelector('.winner-meta');
-      if (metaEl) metaEl.textContent = `${fLabel} • ⭐ ${stu.stars}`;
-      starBtn.textContent = `✅ Đã cộng +${starBonus} ⭐ (Tổng ${stu.stars})`;
-      starBtn.classList.add('rewarded');
-      starBtn.disabled = true;
-    });
-
-    item.appendChild(starBtn);
     winnerList.appendChild(item);
   }
 
@@ -785,16 +761,6 @@ replacePhotoInput.addEventListener('change', async (e) => {
   }
   replacePhotoInput.value = '';
   replaceTargetStudentId = null;
-});
-
-// Reset stars
-btnResetStars.addEventListener('click', () => {
-  const cls = getActiveClass();
-  if (!confirm('Đặt lại số sao của cả lớp về 0?')) return;
-  cls.students.forEach((s) => { s.stars = 0; });
-  persist();
-  cls.students.forEach((s) => garden.updateStudentVisual(s));
-  updateStatsAndDrawer();
 });
 
 // Export / Import JSON
