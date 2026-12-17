@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vườn Hoa 3D - Chọn Học Trò</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="top-hud">
+    <div class="hud-left">
+      <div class="brand-pill">
+        <span class="brand-icon">🌸</span>
+        <div>
+          <h1 class="brand-title">Vườn Hoa 3D</h1>
+          <div class="class-selector-wrap">
+            <select id="classSelect" class="class-select" title="Chọn lớp học"></select>
+            <span id="statsBadge" class="stats-badge">12/12 sẵn sàng</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <!-- Theme Switcher -->
+      <div class="segmented-control" role="group" aria-label="Bối cảnh vườn hoa">
+        <button class="seg-btn active" data-theme="morning" title="Ban mai nắng ấm">☀️ Sáng</button>
+        <button class="seg-btn" data-theme="sunset" title="Hoàng hôn rực rỡ">🌅 Chiều</button>
+        <button class="seg-btn" data-theme="night" title="Vườn đêm đom đóm">🌙 Đêm</button>
+      </div>
+
+      <button id="btnCameraReset" class="icon-btn" title="Đặt lại góc nhìn 3D">🎥</button>
+      <button id="btnSound" class="icon-btn" title="Bật/tắt âm thanh">🔊</button>
+      <button id="btnMusic" class="icon-btn" title="Bật/tắt nhạc nền">🎵</button>
+      <button id="btnOpenDrawer" class="primary-pill-btn">👩‍🏫 Quản lý lớp</button>
+    </div>
+  </header>
+
+  <!-- Hint Toast / Live Event Banner -->
+  <div id="eventBanner" class="event-banner hidden">
+    <span id="eventBannerIcon" class="event-icon">🌈</span>
+    <span id="eventBannerText">Bướm Cầu Vồng đang bay tới!</span>
+  </div>
+
+  <!-- Tooltip for clicking flower -->
+  <div id="gardenHint" class="garden-hint">
+    💡 Kéo chuột để xoay vườn 3D • Cuộn để phóng to • Nhấp vào bông hoa để đánh dấu vắng mặt / đi học
+  </div>
+
+  <!-- Bottom Action Dock -->
+  <footer class="bottom-dock">
+    <div class="dock-group">
+      <label class="dock-label">Số bướm:</label>
+      <div class="count-pills" id="butterflyCountGroup">
+        <button class="count-btn active" data-count="1">1</button>
+        <button class="count-btn" data-count="2">2</button>
+        <button class="count-btn" data-count="3">3</button>
+        <button class="count-btn" data-count="5">5</button>
+      </div>
+    </div>
+
+    <button id="btnPick" class="launch-btn">
+      <span class="launch-icon">🦋</span>
+      <span class="launch-text">Thả Bướm Chọn Học Trò</span>
+      <span id="secretIndicatorDot" class="secret-dot hidden" aria-hidden="true"></span>
+    </button>
+
+    <button id="btnPickNext" class="launch-next-btn hidden" title="Giữ nguyên bông hoa & bướm vòng trước, thả thêm bướm mới chọn hoa tiếp theo">
+      <span>🦋+</span>
+      <span>Chọn tiếp</span>
+    </button>
+
+    <div class="dock-group dock-toggles">
+      <label class="toggle-chip" title="Học trò đã được chọn sẽ không bị chọn lại cho đến khi làm mới vườn">
+        <input type="checkbox" id="chkNoRepeat" checked />
+        <span>Không lặp lại</span>
+      </label>
+      <label class="toggle-chip" title="Thi thoảng xuất hiện Bướm Cầu Vồng hoặc Ong Vàng may mắn">
+        <input type="checkbox" id="chkSpecialEvent" checked />
+        <span>Khách mời đặc biệt</span>
+      </label>
+      <button id="btnForceSpecial" class="mini-btn" title="Thả ngay Bướm Cầu Vồng hoặc Ong Vàng cho lượt tới">✨ Thử khách mời</button>
+      <button id="btnResetGarden" class="mini-btn danger-soft" title="Đưa tất cả bông hoa về trạng thái chưa chọn">🔄 Làm mới vườn</button>
+    </div>
+  </footer>
+
+  <!-- Winner Spotlight Modal -->
+  <div id="winnerModal" class="modal-overlay hidden">
+    <div class="winner-card">
+      <div id="winnerSpecialBadge" class="special-badge hidden">
+        <span id="winnerSpecialIcon">🌈</span>
+        <span id="winnerSpecialText">Bướm Cầu Vồng: Nhân đôi điểm thưởng (x2 ⭐)!</span>
+      </div>
+      <h2 id="winnerHeading" class="winner-heading">🎉 Chúc mừng học trò được chọn!</h2>
+      <div id="winnerList" class="winner-list"></div>
+      <div id="sessionHistoryBox" class="session-history hidden">
+        <div class="session-history-title">🌸 Các bông hoa đã chọn trong phiên:</div>
+        <div id="sessionHistoryList" class="session-history-list"></div>
+      </div>
+      <div class="winner-actions">
+        <button id="btnWinnerNext" class="next-round-btn">🦋+ Chọn tiếp hoa khác</button>
+        <button id="btnWinnerRepick" class="secondary-btn">🔄 Chọn lại lượt này</button>
+        <button id="btnWinnerClose" class="confirm-btn">✨ Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Teacher Class Management Drawer -->
+  <aside id="managerDrawer" class="drawer hidden">
+    <div class="drawer-header">
+      <h2>👩‍🏫 Quản Lý Lớp & Học Trò</h2>
+      <button id="btnCloseDrawer" class="close-btn" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Class Controls -->
+      <section class="drawer-section">
+        <h3>📚 Lớp học</h3>
+        <div class="row-gap">
+          <input type="text" id="newClassName" placeholder="Tên lớp mới (VD: Lớp 5A)..." />
+          <button id="btnAddClass" class="small-primary-btn">+ Tạo lớp</button>
+        </div>
+        <div class="row-gap mt-8">
+          <button id="btnRenameClass" class="small-btn">✏️ Đổi tên lớp hiện tại</button>
+          <button id="btnDeleteClass" class="small-btn danger-soft">🗑️ Xóa lớp</button>
+        </div>
+      </section>
+
+      <!-- Bulk Photo Upload -->
+      <section class="drawer-section">
+        <h3>📸 Thêm nhanh bằng ảnh khuôn mặt</h3>
+        <p class="helper-text">Chọn nhiều ảnh cùng lúc — hệ thống tự động cắt tròn vào nhụy hoa và lấy tên file làm tên học trò.</p>
+        <label class="upload-dropzone" for="bulkPhotoInput">
+          <span>📁 Chọn nhiều ảnh học trò (.jpg, .png, .webp)</span>
+          <input type="file" id="bulkPhotoInput" accept="image/*" multiple hidden />
+        </label>
+      </section>
+
+      <!-- Add Single Student -->
+      <section class="drawer-section">
+        <h3>🌱 Thêm 1 học trò</h3>
+        <div class="row-gap">
+          <input type="text" id="singleStudentName" placeholder="Họ tên học trò..." />
+          <select id="singleFlowerType">
+            <option value="random">🎲 Hoa ngẫu nhiên</option>
+            <option value="sunflower">🌻 Hướng dương</option>
+            <option value="daisy">🌼 Hoa cúc</option>
+            <option value="tulip">🌷 Hoa tulip</option>
+            <option value="rose">🌹 Hoa hồng</option>
+            <option value="sakura">🌸 Hoa anh đào</option>
+          </select>
+        </div>
+        <div class="row-gap mt-8">
+          <label class="small-btn file-label">
+            🖼️ Chọn ảnh (tùy chọn)
+            <input type="file" id="singlePhotoInput" accept="image/*" hidden />
+          </label>
+          <span id="singlePhotoStatus" class="helper-inline">Chưa chọn ảnh</span>
+          <button id="btnAddStudent" class="small-primary-btn">➕ Thêm vào vườn</button>
+        </div>
+      </section>
+
+      <!-- Student List -->
+      <section class="drawer-section">
+        <div class="section-header-row">
+          <h3>🌼 Danh sách học trò (<span id="drawerStudentCount">0</span>)</h3>
+          <div class="row-gap">
+            <button id="btnFill30Demo" class="text-btn" title="Tạo nhanh 30 bông hoa học trò mẫu">🌱 30 hoa mẫu</button>
+            <button id="btnResetStars" class="text-btn">Đặt lại sao</button>
+          </div>
+        </div>
+        <div id="secretDrawerNotice" class="secret-notice hidden">
+          <span>🎯 Lén chọn theo vòng: <strong id="secretNamesText"></strong></span>
+          <button id="btnClearSecret" class="text-btn">Hủy hết</button>
+        </div>
+        <p class="helper-text">💡 Mẹo giáo viên: Nhấn lần lượt nút 🎯 (hoặc <strong>Chuột phải / Shift+Click</strong> từng hoa ngoài vườn) để lén xếp thứ tự chọn cho <strong>Vòng 1, Vòng 2, Vòng 3...</strong> (không hiện thông báo trên màn hình).</p>
+        <div id="studentListContainer" class="student-list"></div>
+      </section>
+
+      <!-- Backup / Restore -->
+      <section class="drawer-section">
+        <h3>💾 Sao lưu & Chuyển máy</h3>
+        <div class="row-gap">
+          <button id="btnExportData" class="small-btn">⬇️ Xuất file lớp (.json)</button>
+          <label class="small-btn file-label">
+            ⬆️ Nhập file (.json)
+            <input type="file" id="importDataInput" accept=".json" hidden />
+          </label>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Hidden file input for replacing a student's photo -->
+  <input type="file" id="replacePhotoInput" accept="image/*" hidden />
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
