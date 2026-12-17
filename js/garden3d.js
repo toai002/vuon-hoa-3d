@@ -167,6 +167,15 @@ export class Garden3D {
     this.scene.add(this.sunLight);
   }
 
+  getGroundHeight(x, z) {
+    const dist = Math.sqrt(x * x + z * z);
+    if (dist > 16.2) {
+      const edge = (dist - 16.2) / 45.8;
+      return Math.sin(x * 0.12) * Math.cos(z * 0.12) * 1.5 * edge + edge * edge * 2.8;
+    }
+    return Math.sin(x * 0.22) * Math.cos(z * 0.22) * 0.1;
+  }
+
   initEnvironment() {
     // Sky dome
     const skyGeo = new THREE.SphereGeometry(110, 32, 24);
@@ -263,33 +272,94 @@ export class Garden3D {
     for (let i = 0; i < 32; i++) {
       const angle = (i / 32) * Math.PI * 2 + 0.13;
       const r = 20.6 + (i % 3) * 1.6;
+      const bx = Math.cos(angle) * r;
+      const bz = Math.sin(angle) * r;
+      const by = this.getGroundHeight(bx, bz);
       const bush = new THREE.Mesh(bushGeo, i % 2 === 0 ? bushMat1 : bushMat2);
       const s = 1.1 + (i % 4) * 0.35;
       bush.scale.set(s * 1.2, s * 0.85, s);
-      bush.position.set(Math.cos(angle) * r, s * 0.45, Math.sin(angle) * r);
+      bush.position.set(bx, by + s * 0.42, bz);
       bush.castShadow = true;
       bush.receiveShadow = true;
       this.scene.add(bush);
     }
 
-    // Scattered tiny grass tufts inside the meadow
-    const bladeGeo = new THREE.ConeGeometry(0.06, 0.45, 4);
-    bladeGeo.translate(0, 0.22, 0);
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.8 });
-    const tuftCount = 240;
-    const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, tuftCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < tuftCount; i++) {
-      const r = 1.5 + Math.random() * 16.5;
-      const a = Math.random() * Math.PI * 2;
-      dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      dummy.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * Math.PI, (Math.random() - 0.5) * 0.3);
-      const sc = 0.7 + Math.random() * 0.7;
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      grassInst.setMatrixAt(i, dummy.matrix);
+    // Lush surrounding trees (Oak, Pine, and Blossoming Sakura) outside the fence
+    this.populateSurroundingTrees();
+
+    // Soft low leafy bushes along the inner edge of the fence
+    const innerBushGeo = new THREE.IcosahedronGeometry(0.55, 1);
+    const innerBushMats = [
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 }),
+      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.82 }),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 }),
+    ];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + 0.08;
+      const r = 16.2 + (i % 3) * 0.85;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const y = this.getGroundHeight(x, z);
+      const clump = new THREE.Group();
+      clump.position.set(x, y, z);
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(innerBushGeo, innerBushMats[(i + p) % innerBushMats.length]);
+        const sc = 0.65 + (p === 0 ? 0.35 : 0.15);
+        puff.scale.set(sc * 1.2, sc * 0.72, sc);
+        puff.position.set((p - 1) * 0.42, sc * 0.25, ((i + p) % 2 - 0.5) * 0.28);
+        puff.castShadow = true;
+        puff.receiveShadow = true;
+        clump.add(puff);
+      }
+      this.scene.add(clump);
     }
+
+    // Lush multi-blade grass clumps inside the meadow (InstancedMesh for 60 FPS)
+    const bladeGeo = new THREE.ConeGeometry(0.055, 0.52, 4);
+    bladeGeo.translate(0, 0.26, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
+    const clumpCount = 150;
+    const bladesPerClump = 6;
+    const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, clumpCount * bladesPerClump);
+    const dummy = new THREE.Object3D();
+    const grassShades = [
+      new THREE.Color('#65a30d'),
+      new THREE.Color('#84cc16'),
+      new THREE.Color('#4d7c0f'),
+      new THREE.Color('#22c55e'),
+    ];
+    let bladeIdx = 0;
+    for (let c = 0; c < clumpCount; c++) {
+      const r = 1.1 + Math.sqrt(Math.random()) * 17.0;
+      const a = Math.random() * Math.PI * 2;
+      const cx = Math.cos(a) * r;
+      const cz = Math.sin(a) * r;
+      const cy = this.getGroundHeight(cx, cz);
+      const baseScale = 0.72 + Math.random() * 0.68;
+
+      for (let b = 0; b < bladesPerClump; b++) {
+        const ba = (b / bladesPerClump) * Math.PI * 2 + Math.random() * 0.5;
+        const spread = 0.08 + Math.random() * 0.14;
+        dummy.position.set(cx + Math.cos(ba) * spread, cy - 0.02, cz + Math.sin(ba) * spread);
+        dummy.rotation.set(
+          Math.sin(ba) * (0.28 + Math.random() * 0.28),
+          ba,
+          -Math.cos(ba) * (0.28 + Math.random() * 0.28)
+        );
+        const sc = baseScale * (0.75 + Math.random() * 0.45);
+        dummy.scale.set(sc, sc * (0.85 + Math.random() * 0.4), sc);
+        dummy.updateMatrix();
+        grassInst.setMatrixAt(bladeIdx, dummy.matrix);
+        grassInst.setColorAt(bladeIdx, grassShades[(c + b) % grassShades.length]);
+        bladeIdx++;
+      }
+    }
+    grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     this.scene.add(grassInst);
+
+    // Charming tiny wildflowers carpeted through the grass
+    this.populateTinyWildflowers();
 
     // Stylized 3D Clouds
     this.cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
@@ -309,6 +379,191 @@ export class Garden3D {
       this.scene.add(group);
       this.clouds.push(group);
     }
+  }
+
+  populateSurroundingTrees() {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+    const darkTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.9 });
+    const oakMats = [
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.82, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85, flatShading: true }),
+    ];
+    const pineMats = [
+      new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82, flatShading: true }),
+    ];
+    const sakuraMats = [
+      new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.72, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.7, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.75, flatShading: true }),
+    ];
+
+    const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+    const treeCount = 28;
+
+    for (let i = 0; i < treeCount; i++) {
+      const angle = (i / treeCount) * Math.PI * 2 + (i % 2) * 0.08;
+      // Keep the front camera corridor (+Z, angle ≈ PI/2) open so trees never block the camera
+      const angleDiffFront = Math.abs(Math.atan2(Math.sin(angle - Math.PI / 2), Math.cos(angle - Math.PI / 2)));
+      if (angleDiffFront < 0.34) continue;
+
+      const r = 22.8 + (i % 4) * 3.1 + Math.sin(i * 2.7) * 1.4;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      const y = this.getGroundHeight(x, z);
+
+      const tree = new THREE.Group();
+      tree.position.set(x, y - 0.15, z);
+      const scale = 0.88 + (i % 5) * 0.14;
+      tree.scale.setScalar(scale);
+      tree.rotation.y = i * 1.3;
+
+      const style = i % 5 === 0 ? 'sakura' : i % 3 === 0 ? 'pine' : 'oak';
+
+      if (style === 'pine') {
+        // Stylized layered pine tree
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 2.6, 8), darkTrunkMat);
+        trunk.position.y = 1.3;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        const tiers = [
+          { rad: 2.1, h: 2.6, y: 2.8, mat: pineMats[0] },
+          { rad: 1.65, h: 2.3, y: 4.3, mat: pineMats[1] },
+          { rad: 1.15, h: 1.9, y: 5.6, mat: pineMats[0] },
+        ];
+        tiers.forEach((t) => {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(t.rad, t.h, 8), t.mat);
+          cone.position.y = t.y;
+          cone.castShadow = true;
+          cone.receiveShadow = true;
+          tree.add(cone);
+        });
+      } else {
+        // Storybook round Oak or Blossoming Sakura tree
+        const mats = style === 'sakura' ? sakuraMats : oakMats;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 3.2, 8), trunkMat);
+        trunk.position.y = 1.6;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        // Cute side branch
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 1.4, 6), trunkMat);
+        branch.position.set(0.45, 2.3, 0);
+        branch.rotation.z = -0.65;
+        tree.add(branch);
+
+        const crowns = [
+          { x: 0,    y: 4.1, z: 0,    r: 1.85 },
+          { x: 1.15, y: 3.5, z: 0.45, r: 1.32 },
+          { x: -1.1, y: 3.6, z: -0.3, r: 1.38 },
+          { x: 0.15, y: 3.7, z: -1.0, r: 1.25 },
+          { x: -0.2, y: 4.8, z: 0.3,  r: 1.28 },
+        ];
+        crowns.forEach((c, idx) => {
+          const puff = new THREE.Mesh(puffGeo, mats[idx % mats.length]);
+          puff.position.set(c.x, c.y, c.z);
+          puff.scale.set(c.r, c.r * 0.86, c.r);
+          puff.castShadow = true;
+          puff.receiveShadow = true;
+          tree.add(puff);
+        });
+      }
+
+      this.scene.add(tree);
+    }
+  }
+
+  populateTinyWildflowers() {
+    // Painted 5-petal tiny blossom sprite texture
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 128, 128);
+
+    // 5 cute white petals (tinted per instance via setColorAt)
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(64 + Math.cos(a) * 26, 64 + Math.sin(a) * 26);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Warm sunny center
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(64, 64, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    const wfTex = new THREE.CanvasTexture(canvas);
+    wfTex.colorSpace = THREE.SRGBColorSpace;
+
+    const count = 190;
+    const stemGeo = new THREE.CylinderGeometry(0.015, 0.02, 0.34, 5);
+    stemGeo.translate(0, 0.17, 0);
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 });
+
+    const headGeo = new THREE.PlaneGeometry(0.28, 0.28);
+    const headMat = new THREE.MeshStandardMaterial({
+      map: wfTex,
+      transparent: true,
+      alphaTest: 0.25,
+      roughness: 0.5,
+      side: THREE.DoubleSide,
+    });
+
+    const stemInst = new THREE.InstancedMesh(stemGeo, stemMat, count);
+    const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
+    const dummy = new THREE.Object3D();
+
+    const wildColors = [
+      new THREE.Color('#ffffff'), // Tiny white daisy
+      new THREE.Color('#fef08a'), // Buttercup yellow
+      new THREE.Color('#fbcfe8'), // Soft pink
+      new THREE.Color('#bae6fd'), // Sky forget-me-not
+      new THREE.Color('#ddd6fe'), // Lavender bell
+      new THREE.Color('#fed7aa'), // Peach blossom
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const r = 1.0 + Math.sqrt(Math.random()) * 17.4;
+      const a = Math.random() * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const y = this.getGroundHeight(x, z);
+      const hScale = 0.7 + Math.random() * 0.7;
+      const tiltX = (Math.random() - 0.5) * 0.25;
+      const tiltZ = (Math.random() - 0.5) * 0.25;
+
+      // Stem
+      dummy.position.set(x, y - 0.02, z);
+      dummy.rotation.set(tiltX, Math.random() * Math.PI * 2, tiltZ);
+      dummy.scale.set(1, hScale, 1);
+      dummy.updateMatrix();
+      stemInst.setMatrixAt(i, dummy.matrix);
+
+      // Blossom head angled upward toward the sky/viewer
+      dummy.position.set(x, y + 0.32 * hScale, z);
+      dummy.rotation.set(-Math.PI * 0.38 + tiltX, Math.random() * Math.PI * 2, tiltZ);
+      const headScale = 0.8 + Math.random() * 0.65;
+      dummy.scale.setScalar(headScale);
+      dummy.updateMatrix();
+      headInst.setMatrixAt(i, dummy.matrix);
+      headInst.setColorAt(i, wildColors[i % wildColors.length]);
+    }
+
+    stemInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
+    if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
+
+    this.scene.add(stemInst);
+    this.scene.add(headInst);
   }
 
   initParticles() {
