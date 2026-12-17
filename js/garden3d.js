@@ -375,148 +375,260 @@ export class Garden3D {
       this.scene.add(tree);
     }
 
-    // Lush Multi-Blade Grass Clumps inside the garden (InstancedMesh for 60 FPS)
-    const bladeGeo = new THREE.ConeGeometry(0.055, 0.52, 4);
-    bladeGeo.translate(0, 0.26, 0);
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
-    const clumpCount = 145;
-    const bladesPerClump = 6;
-    const totalBlades = clumpCount * bladesPerClump;
-    const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, totalBlades);
-    const grassShades = [
-      new THREE.Color('#65a30d'),
-      new THREE.Color('#84cc16'),
-      new THREE.Color('#4d7c0f'),
-      new THREE.Color('#22c55e'),
-    ];
-    const dummy = new THREE.Object3D();
-    let bladeIdx = 0;
+    // 2.5D Crossed-Card Grass Clumps & Lots of Cute Tiny Wildflowers (super lightweight!)
+    const createCrossedCardGeo = (w, h) => {
+      const g1 = new THREE.PlaneGeometry(w, h);
+      g1.translate(0, h * 0.5, 0);
+      const g2 = new THREE.PlaneGeometry(w, h);
+      g2.rotateY(Math.PI / 2);
+      g2.translate(0, h * 0.5, 0);
 
-    for (let c = 0; c < clumpCount; c++) {
-      const r = 1.2 + Math.sqrt(Math.random()) * 16.4;
-      const a = Math.random() * Math.PI * 2;
-      const cx = Math.cos(a) * r;
-      const cz = Math.sin(a) * r;
-      const cy = this.getTerrainHeight(cx, cz);
-      const baseColor = grassShades[c % grassShades.length];
+      // Merge 2 quads (just 4 triangles total!) into one BufferGeometry
+      const merged = new THREE.BufferGeometry();
+      const pos1 = g1.attributes.position.array;
+      const pos2 = g2.attributes.position.array;
+      const uv1 = g1.attributes.uv.array;
+      const uv2 = g2.attributes.uv.array;
+      const norm1 = g1.attributes.normal.array;
+      const norm2 = g2.attributes.normal.array;
 
-      for (let b = 0; b < bladesPerClump; b++) {
-        const ba = (b / bladesPerClump) * Math.PI * 2 + Math.random() * 0.5;
-        const spread = 0.06 + Math.random() * 0.14;
-        dummy.position.set(cx + Math.cos(ba) * spread, cy - 0.02, cz + Math.sin(ba) * spread);
-        dummy.rotation.set(
-          (Math.random() - 0.5) * 0.55,
-          ba,
-          0.18 + Math.random() * 0.35
-        );
-        const hScale = 0.65 + Math.random() * 0.85;
-        dummy.scale.set(0.85 + Math.random() * 0.4, hScale, 0.85 + Math.random() * 0.4);
-        dummy.updateMatrix();
-        grassInst.setMatrixAt(bladeIdx, dummy.matrix);
-        grassInst.setColorAt(bladeIdx, baseColor);
-        bladeIdx++;
+      const positions = new Float32Array(pos1.length + pos2.length);
+      positions.set(pos1, 0);
+      positions.set(pos2, pos1.length);
+
+      const uvs = new Float32Array(uv1.length + uv2.length);
+      uvs.set(uv1, 0);
+      uvs.set(uv2, uv1.length);
+
+      const normals = new Float32Array(norm1.length + norm2.length);
+      normals.set(norm1, 0);
+      normals.set(norm2, norm1.length);
+
+      const idx1 = g1.index.array;
+      const idx2 = g2.index.array;
+      const indices = new Uint16Array(idx1.length + idx2.length);
+      indices.set(idx1, 0);
+      for (let k = 0; k < idx2.length; k++) {
+        indices[idx1.length + k] = idx2[k] + 4;
       }
+
+      merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      merged.setIndex(new THREE.BufferAttribute(indices, 1));
+      g1.dispose();
+      g2.dispose();
+      return merged;
+    };
+
+    // Paint cute 2D illustrated grass & clover clump texture
+    const createGrassCardTexture = (variant) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      const palettes = [
+        ['#15803d', '#22c55e', '#86efac'],
+        ['#3f6212', '#65a30d', '#bef264'],
+        ['#166534', '#4ade80', '#bbf7d0'],
+      ];
+      const [dark, mid, light] = palettes[variant % palettes.length];
+
+      // Draw 7 lush curved cartoon grass blades
+      const blades = [
+        { bx: 128, tipX: 34,  tipY: 95,  w: 18 },
+        { bx: 124, tipX: 64,  tipY: 54,  w: 20 },
+        { bx: 128, tipX: 102, tipY: 32,  w: 22 },
+        { bx: 128, tipX: 132, tipY: 22,  w: 22 },
+        { bx: 130, tipX: 168, tipY: 42,  w: 20 },
+        { bx: 134, tipX: 202, tipY: 66,  w: 20 },
+        { bx: 132, tipX: 228, tipY: 108, w: 18 },
+      ];
+
+      blades.forEach((b, i) => {
+        const grad = ctx.createLinearGradient(b.bx, 254, b.tipX, b.tipY);
+        grad.addColorStop(0, dark);
+        grad.addColorStop(0.55, i % 2 === 0 ? mid : light);
+        grad.addColorStop(1, light);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(b.bx - b.w * 0.5, 256);
+        ctx.quadraticCurveTo((b.bx + b.tipX) * 0.5 - 8, (256 + b.tipY) * 0.45, b.tipX, b.tipY);
+        ctx.quadraticCurveTo((b.bx + b.tipX) * 0.5 + 10, (256 + b.tipY) * 0.55, b.bx + b.w * 0.5, 256);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      });
+
+      // Cute tiny clover leaves near the base on variant 1
+      if (variant === 1) {
+        const clovers = [{ x: 76, y: 206 }, { x: 184, y: 198 }];
+        for (const cl of clovers) {
+          ctx.fillStyle = '#4ade80';
+          ctx.strokeStyle = '#15803d';
+          ctx.lineWidth = 3;
+          for (let k = 0; k < 3; k++) {
+            const a = (k / 3) * Math.PI * 2 - Math.PI / 2;
+            ctx.beginPath();
+            ctx.arc(cl.x + Math.cos(a) * 11, cl.y + Math.sin(a) * 11, 11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    // Paint cute 2D illustrated tiny wildflower cluster texture (3–4 mini kawaii flowers + stems)
+    const createWildflowerCardTexture = (palette) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      // Soft grass blades behind the tiny flowers
+      ctx.lineCap = 'round';
+      const stems = [
+        { x: 64,  y: 122, cx: 88,  r: 26, col: palette[0] },
+        { x: 128, y: 74,  cx: 126, r: 30, col: palette[1] },
+        { x: 192, y: 114, cx: 168, r: 27, col: palette[2] },
+        { x: 102, y: 166, cx: 116, r: 21, col: palette[2] },
+      ];
+
+      // Little green grass tuft at bottom
+      const tuftBlades = [
+        [128, 256, 46, 174], [128, 256, 94, 152],
+        [128, 256, 166, 154], [128, 256, 214, 178],
+      ];
+      for (const [x0, y0, tx, ty] of tuftBlades) {
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo((x0 + tx) * 0.5, (y0 + ty) * 0.55, tx, ty);
+        ctx.stroke();
+      }
+
+      // Draw stems
+      for (const st of stems) {
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(128, 256);
+        ctx.quadraticCurveTo(st.cx, (256 + st.y) * 0.52, st.x, st.y);
+        ctx.stroke();
+      }
+
+      // Draw cute 5-petal kawaii blossoms
+      for (const st of stems) {
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2 - Math.PI / 2;
+          const px = Math.cos(a) * (st.r * 0.62);
+          const py = Math.sin(a) * (st.r * 0.62);
+          ctx.fillStyle = st.col;
+          ctx.beginPath();
+          ctx.arc(px, py, st.r * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        // Cute sunny center
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, 0, st.r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        // Tiny white highlight dot
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-st.r * 0.1, -st.r * 0.1, st.r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const dummy = new THREE.Object3D();
+
+    // 420 Lush 2.5D Grass & Clover Clumps (3 lightweight InstancedMeshes)
+    const grassCardGeo = createCrossedCardGeo(0.95, 0.62);
+    for (let v = 0; v < 3; v++) {
+      const count = 140;
+      const mat = new THREE.MeshBasicMaterial({
+        map: createGrassCardTexture(v),
+        transparent: true,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+      });
+      const inst = new THREE.InstancedMesh(grassCardGeo, mat, count);
+      for (let i = 0; i < count; i++) {
+        const r = 0.9 + Math.sqrt(Math.random()) * 17.0;
+        const a = Math.random() * Math.PI * 2;
+        const gx = Math.cos(a) * r;
+        const gz = Math.sin(a) * r;
+        const gy = this.getTerrainHeight(gx, gz);
+        const sc = 0.68 + Math.random() * 0.65;
+        dummy.position.set(gx, gy - 0.03, gz);
+        dummy.rotation.set(0, Math.random() * Math.PI, 0);
+        dummy.scale.set(sc, sc * (0.85 + Math.random() * 0.35), sc);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
     }
-    grassInst.instanceMatrix.needsUpdate = true;
-    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
-    this.scene.add(grassInst);
 
-    // Low Soft Grass / Clover Bushes inside the garden perimeter (kept low so student flowers stay unobstructed)
-    const innerBushCount = 38;
-    const innerBushInst = new THREE.InstancedMesh(bushGeo, bushMat3, innerBushCount);
-    for (let i = 0; i < innerBushCount; i++) {
-      const a = (i / innerBushCount) * Math.PI * 2 + Math.random() * 0.15;
-      const r = 14.5 + Math.random() * 3.4;
-      const bx = Math.cos(a) * r;
-      const bz = Math.sin(a) * r;
-      const by = this.getTerrainHeight(bx, bz);
-      const s = 0.32 + Math.random() * 0.28;
-      dummy.position.set(bx, by + s * 0.32, bz);
-      dummy.rotation.set(0, Math.random() * Math.PI, 0);
-      dummy.scale.set(s * 1.45, s * 0.72, s * 1.35);
-      dummy.updateMatrix();
-      innerBushInst.setMatrixAt(i, dummy.matrix);
-    }
-    innerBushInst.receiveShadow = true;
-    this.scene.add(innerBushInst);
-
-    // 180 Adorable Tiny Wildflowers scattered across the meadow grass
-    const wildCount = 180;
-    const wfStemGeo = new THREE.CylinderGeometry(0.014, 0.018, 0.32, 5);
-    wfStemGeo.translate(0, 0.16, 0);
-    const wfStemMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 });
-    const wfStemInst = new THREE.InstancedMesh(wfStemGeo, wfStemMat, wildCount);
-
-    // 5-petal mini blossom disc (star/flower shape)
-    const wfShape = new THREE.Shape();
-    const petals = 5;
-    for (let p = 0; p < petals; p++) {
-      const a1 = (p / petals) * Math.PI * 2;
-      const aMid = ((p + 0.5) / petals) * Math.PI * 2;
-      const a2 = ((p + 1) / petals) * Math.PI * 2;
-      if (p === 0) wfShape.moveTo(Math.cos(a1) * 0.05, Math.sin(a1) * 0.05);
-      wfShape.quadraticCurveTo(
-        Math.cos(aMid) * 0.22,
-        Math.sin(aMid) * 0.22,
-        Math.cos(a2) * 0.05,
-        Math.sin(a2) * 0.05
-      );
-    }
-    const wfPetalGeo = new THREE.ShapeGeometry(wfShape, 5);
-    wfPetalGeo.rotateX(-Math.PI / 2);
-    const wfPetalMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.5,
-      side: THREE.DoubleSide,
-    });
-    const wfPetalInst = new THREE.InstancedMesh(wfPetalGeo, wfPetalMat, wildCount);
-
-    const wfCenterGeo = new THREE.SphereGeometry(0.045, 7, 6);
-    const wfCenterMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
-    const wfCenterInst = new THREE.InstancedMesh(wfCenterGeo, wfCenterMat, wildCount);
-
-    const wildColors = [
-      new THREE.Color('#ffffff'), // white daisy
-      new THREE.Color('#fde047'), // buttercup yellow
-      new THREE.Color('#f9a8d4'), // soft pink
-      new THREE.Color('#93c5fd'), // forget-me-not sky blue
-      new THREE.Color('#d8b4fe'), // lavender
-      new THREE.Color('#fdba74'), // warm peach
+    // 360 Cute 2.5D Tiny Wildflower Clusters (~1,400+ mini flowers in just 4 tiny InstancedMeshes!)
+    const wildCardGeo = createCrossedCardGeo(0.82, 0.62);
+    const wildPalettes = [
+      ['#ffffff', '#fde047', '#fbcfe8'], // White, buttercup, pink
+      ['#f472b6', '#fb7185', '#fef08a'], // Berry pink, coral, lemon
+      ['#93c5fd', '#c4b5fd', '#ffffff'], // Sky blue, lavender, white
+      ['#fdba74', '#fde047', '#f9a8d4'], // Peach, sunny yellow, sakura
     ];
-
-    for (let i = 0; i < wildCount; i++) {
-      const r = 1.0 + Math.sqrt(Math.random()) * 16.8;
-      const a = Math.random() * Math.PI * 2;
-      const wx = Math.cos(a) * r;
-      const wz = Math.sin(a) * r;
-      const wy = this.getTerrainHeight(wx, wz);
-      const sc = 0.72 + Math.random() * 0.65;
-      const h = 0.32 * sc;
-
-      // Stem
-      dummy.position.set(wx, wy - 0.02, wz);
-      dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI, (Math.random() - 0.5) * 0.25);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      wfStemInst.setMatrixAt(i, dummy.matrix);
-
-      // Blossom petals
-      dummy.position.set(wx, wy + h - 0.01, wz);
-      dummy.rotation.set((Math.random() - 0.5) * 0.35, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.35);
-      dummy.scale.setScalar(sc);
-      dummy.updateMatrix();
-      wfPetalInst.setMatrixAt(i, dummy.matrix);
-      wfPetalInst.setColorAt(i, wildColors[i % wildColors.length]);
-
-      // Golden center
-      dummy.position.set(wx, wy + h + 0.01, wz);
-      dummy.scale.setScalar(sc);
-      dummy.updateMatrix();
-      wfCenterInst.setMatrixAt(i, dummy.matrix);
-    }
-    wfPetalInst.instanceMatrix.needsUpdate = true;
-    if (wfPetalInst.instanceColor) wfPetalInst.instanceColor.needsUpdate = true;
-    this.scene.add(wfStemInst, wfPetalInst, wfCenterInst);
+    wildPalettes.forEach((pal) => {
+      const count = 90;
+      const mat = new THREE.MeshBasicMaterial({
+        map: createWildflowerCardTexture(pal),
+        transparent: true,
+        alphaTest: 0.4,
+        side: THREE.DoubleSide,
+      });
+      const inst = new THREE.InstancedMesh(wildCardGeo, mat, count);
+      for (let i = 0; i < count; i++) {
+        const r = 1.0 + Math.sqrt(Math.random()) * 16.8;
+        const a = Math.random() * Math.PI * 2;
+        const wx = Math.cos(a) * r;
+        const wz = Math.sin(a) * r;
+        const wy = this.getTerrainHeight(wx, wz);
+        const sc = 0.72 + Math.random() * 0.58;
+        dummy.position.set(wx, wy - 0.02, wz);
+        dummy.rotation.set(0, Math.random() * Math.PI, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
+    });
 
     // Stylized 3D Clouds
     this.cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
@@ -729,115 +841,172 @@ export class Garden3D {
     return tex;
   }
 
-  // Build sculpted curved 3D petal geometry (organic silhouette, transverse cup, longitudinal arch, optional sakura notch)
-  createCurvedPetalGeometry({
-    width = 0.5,
-    length = 0.85,
-    bellyPower = 0.72,
-    cupDepth = 0.08,
-    archForward = 0.14,
-    curlBack = 0.16,
-    notchDepth = 0,
-    ruffleAmp = 0,
-  } = {}) {
-    const geo = new THREE.PlaneGeometry(1, 1, 10, 14);
-    const pos = geo.attributes.position;
-
-    for (let i = 0; i < pos.count; i++) {
-      const ux = pos.getX(i) * 2; // -1 .. +1
-      const v = pos.getY(i) + 0.5; // 0 (base) .. 1 (tip)
-
-      // Organic width envelope: narrow base -> lush rounded belly -> graceful tip
-      const baseTaper = 0.14 + 0.86 * Math.sin(Math.pow(v, bellyPower) * Math.PI);
-      const x = ux * (width * 0.5) * baseTaper;
-
-      let y = v * length;
-      // Optional heart-shaped sakura notch at petal tip
-      if (notchDepth > 0 && v > 0.72) {
-        const tipFactor = (v - 0.72) / 0.28;
-        const centerFactor = Math.exp(-ux * ux * 12);
-        y -= notchDepth * length * centerFactor * tipFactor * tipFactor;
-      }
-
-      // 3D cupping across width + graceful outward bloom arch + subtle edge curl
-      const cup = cupDepth * (1 - ux * ux) * Math.sin(v * Math.PI);
-      const arch = archForward * Math.sin(v * Math.PI * 0.85) - curlBack * Math.pow(v, 2.3);
-      const ruffle = ruffleAmp * Math.sin(ux * Math.PI * 2.5) * Math.pow(v, 1.7);
-      const z = cup + arch + ruffle;
-
-      pos.setXYZ(i, x, y, z);
-    }
-
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  // Paint soft botanical gradient + delicate veins onto a CanvasTexture
-  createPetalTexture(colors, veinColor = 'rgba(255,255,255,0.22)') {
+  // Paint an adorable, colorful, storybook 2D flower crown texture (512x512 transparent canvas)
+  createCute2DFlowerTexture(speciesKey, variantIndex = 0) {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 512;
+    canvas.height = 512;
     const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 512);
 
-    // Bottom (y=256) is petal base (v=0), Top (y=0) is petal tip (v=1)
-    const grad = ctx.createLinearGradient(0, 256, 0, 0);
-    colors.forEach(([stop, col]) => grad.addColorStop(stop, col));
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
+    const cx = 256;
+    const cy = 256;
 
-    // Subtle radiating botanical veins
-    ctx.strokeStyle = veinColor;
-    ctx.lineCap = 'round';
-    for (let i = -4; i <= 4; i++) {
-      ctx.lineWidth = i === 0 ? 3.2 : 1.6;
+    // Joyful, vibrant kawaii color palettes per species (2 cheerful variants each!)
+    const configs = {
+      sunflower: [
+        { back: '#f97316', front1: '#facc15', front2: '#fef08a', stroke: '#b45309', ring: '#92400e', dots: '#fde047', count: 12, style: 'pointed' },
+        { back: '#fb923c', front1: '#fbbf24', front2: '#fef9c3', stroke: '#c2410c', ring: '#78350f', dots: '#fef08a', count: 14, style: 'pointed' },
+      ],
+      daisy: [
+        { back: '#bae6fd', front1: '#ffffff', front2: '#f0f9ff', stroke: '#60a5fa', ring: '#fbbf24', dots: '#ffffff', count: 10, style: 'plump' },
+        { back: '#fef08a', front1: '#ffffff', front2: '#fffbeb', stroke: '#f59e0b', ring: '#fb923c', dots: '#fef9c3', count: 12, style: 'plump' },
+      ],
+      tulip: [
+        { back: '#e11d48', front1: '#fb7185', front2: '#fecdd3', stroke: '#9f1239', ring: '#fde047', dots: '#fff1f2', count: 7, style: 'round' },
+        { back: '#ea580c', front1: '#fb923c', front2: '#fed7aa', stroke: '#9a3412', ring: '#fef08a', dots: '#fff7ed', count: 7, style: 'round' },
+      ],
+      rose: [
+        { back: '#be185d', front1: '#f472b6', front2: '#fce7f3', stroke: '#831843', ring: '#fde047', dots: '#ffffff', count: 8, style: 'scallop' },
+        { back: '#7e22ce', front1: '#c084fc', front2: '#f3e8ff', stroke: '#581c87', ring: '#fde047', dots: '#faf5ff', count: 8, style: 'scallop' },
+      ],
+      sakura: [
+        { back: '#f472b6', front1: '#fbcfe8', front2: '#ffffff', stroke: '#db2777', ring: '#f472b6', dots: '#fef08a', count: 5, style: 'heart' },
+        { back: '#a78bfa', front1: '#e9d5ff', front2: '#ffffff', stroke: '#7c3aed', ring: '#c084fc', dots: '#fef08a', count: 5, style: 'heart' },
+      ],
+    };
+
+    const list = configs[speciesKey] || configs.sunflower;
+    const cfg = list[variantIndex % list.length];
+
+    // Helper to draw one cute 2D petal pointing UP along -Y from (0, 0)
+    const drawPetal = (len, wid, fillStyle, strokeCol, style, withHighlight) => {
       ctx.beginPath();
-      ctx.moveTo(128, 256);
-      ctx.quadraticCurveTo(128 + i * 20, 145, 128 + i * 32, 16);
+      if (style === 'heart') {
+        // Iconic cute notched sakura petal
+        ctx.moveTo(0, -68);
+        ctx.bezierCurveTo(-wid * 0.95, -len * 0.52, -wid * 0.85, -len * 0.98, -wid * 0.16, -len * 0.96);
+        ctx.lineTo(0, -len * 0.8);
+        ctx.lineTo(wid * 0.16, -len * 0.96);
+        ctx.bezierCurveTo(wid * 0.85, -len * 0.98, wid * 0.95, -len * 0.52, 0, -68);
+      } else if (style === 'pointed') {
+        // Cute plump sunflower petal with soft rounded tip
+        ctx.moveTo(0, -66);
+        ctx.bezierCurveTo(-wid * 0.85, -len * 0.45, -wid * 0.65, -len * 0.82, 0, -len);
+        ctx.bezierCurveTo(wid * 0.65, -len * 0.82, wid * 0.85, -len * 0.45, 0, -66);
+      } else if (style === 'scallop') {
+        // Fluffy rounded rose petal
+        ctx.moveTo(0, -66);
+        ctx.bezierCurveTo(-wid * 1.05, -len * 0.45, -wid * 0.95, -len * 1.02, 0, -len * 0.98);
+        ctx.bezierCurveTo(wid * 0.95, -len * 1.02, wid * 1.05, -len * 0.45, 0, -66);
+      } else {
+        // Plump kawaii rounded petal (daisy / tulip)
+        ctx.moveTo(0, -66);
+        ctx.bezierCurveTo(-wid * 0.92, -len * 0.48, -wid * 0.78, -len * 1.02, 0, -len);
+        ctx.bezierCurveTo(wid * 0.78, -len * 1.02, wid * 0.92, -len * 0.48, 0, -66);
+      }
+      ctx.closePath();
+
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineJoin = 'round';
       ctx.stroke();
+
+      // Kawaii glossy white highlight droplet
+      if (withHighlight) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+        ctx.beginPath();
+        ctx.ellipse(-wid * 0.18, -len * 0.7, wid * 0.13, len * 0.11, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    // Layer 1: Back vibrant staggered petals (for depth & colorful pop)
+    const backCount = cfg.style === 'heart' ? 5 : cfg.count;
+    const backLen = cfg.style === 'heart' ? 228 : 238;
+    const backWid = cfg.style === 'heart' ? 112 : cfg.count >= 10 ? 58 : 88;
+    for (let i = 0; i < backCount; i++) {
+      const a = (i / backCount) * Math.PI * 2 + Math.PI / backCount;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      drawPetal(backLen, backWid, cfg.back, cfg.stroke, cfg.style, false);
+      ctx.restore();
     }
 
-    // Soft luminous rim glow near tip
-    const tipGlow = ctx.createRadialGradient(128, 30, 10, 128, 60, 130);
-    tipGlow.addColorStop(0, 'rgba(255,255,255,0.28)');
-    tipGlow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = tipGlow;
-    ctx.fillRect(0, 0, 256, 256);
+    // Layer 2: Front bright gradient petals with kawaii gloss highlights
+    const frontLen = cfg.style === 'heart' ? 236 : 228;
+    const frontWid = cfg.style === 'heart' ? 124 : cfg.count >= 10 ? 54 : 84;
+    for (let i = 0; i < cfg.count; i++) {
+      const a = (i / cfg.count) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      const grad = ctx.createLinearGradient(0, -70, 0, -frontLen);
+      grad.addColorStop(0, cfg.front1);
+      grad.addColorStop(1, cfg.front2);
+      drawPetal(frontLen, frontWid, grad, cfg.stroke, cfg.style, true);
+      ctx.restore();
+    }
+
+    // Cute scalloped decorative center ring framing the student's circular photo
+    ctx.fillStyle = cfg.ring;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = cfg.stroke;
+    ctx.stroke();
+
+    // Cheerful little dots around the ring
+    ctx.fillStyle = cfg.dots;
+    const dotCount = 16;
+    for (let i = 0; i < dotCount; i++) {
+      const a = (i / dotCount) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 107, cy + Math.sin(a) * 107, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
-  createLeafTexture() {
+  // Paint a cute 2D cartoon leaf texture
+  createCute2DLeafTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 128, 256);
 
-    const grad = ctx.createLinearGradient(0, 256, 0, 0);
-    grad.addColorStop(0, '#15803d');
-    grad.addColorStop(0.55, '#22c55e');
-    grad.addColorStop(1, '#86efac');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 256);
+    const grad = ctx.createLinearGradient(64, 248, 64, 16);
+    grad.addColorStop(0, '#16a34a');
+    grad.addColorStop(0.55, '#4ade80');
+    grad.addColorStop(1, '#bbf7d0');
 
-    // Midrib & side veins
-    ctx.strokeStyle = 'rgba(220, 252, 231, 0.45)';
-    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(64, 256);
-    ctx.lineTo(64, 18);
+    ctx.moveTo(64, 248);
+    ctx.bezierCurveTo(10, 185, 8, 72, 64, 14);
+    ctx.bezierCurveTo(120, 72, 118, 185, 64, 248);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#15803d';
     ctx.stroke();
 
-    ctx.lineWidth = 1.6;
-    for (let y = 210; y >= 55; y -= 34) {
-      ctx.beginPath();
-      ctx.moveTo(64, y);
-      ctx.quadraticCurveTo(92, y - 16, 114, y - 34);
-      ctx.moveTo(64, y);
-      ctx.quadraticCurveTo(36, y - 16, 14, y - 34);
-      ctx.stroke();
-    }
+    // Cute central vein + shine
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64, 224);
+    ctx.lineTo(64, 48);
+    ctx.stroke();
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -847,177 +1016,39 @@ export class Garden3D {
   ensureFlowerAssets() {
     if (this.flowerAssets) return this.flowerAssets;
 
-    const leafTex = this.createLeafTexture();
+    const speciesKeys = ['sunflower', 'daisy', 'tulip', 'rose', 'sakura'];
+    const crownTextures = {};
+    for (const key of speciesKeys) {
+      crownTextures[key] = [
+        this.createCute2DFlowerTexture(key, 0),
+        this.createCute2DFlowerTexture(key, 1),
+      ];
+    }
+
+    const leafGeo = new THREE.PlaneGeometry(0.46, 0.78);
+    leafGeo.translate(0, 0.39, 0);
+
     this.flowerAssets = {
-      leafGeo: this.createCurvedPetalGeometry({
-        width: 0.48,
-        length: 0.82,
-        bellyPower: 0.78,
-        cupDepth: -0.06,
-        archForward: 0.16,
-        curlBack: 0.24,
-      }),
-      leafMat: new THREE.MeshStandardMaterial({
-        map: leafTex,
-        roughness: 0.55,
-        metalness: 0.02,
+      crownGeo: new THREE.PlaneGeometry(2.38, 2.38),
+      leafGeo,
+      leafMat: new THREE.MeshBasicMaterial({
+        map: this.createCute2DLeafTexture(),
+        transparent: true,
+        alphaTest: 0.25,
         side: THREE.DoubleSide,
       }),
-      sepalGeo: this.createCurvedPetalGeometry({
-        width: 0.26,
-        length: 0.54,
-        bellyPower: 0.88,
-        cupDepth: 0.04,
-        archForward: 0.04,
-        curlBack: 0.18,
-      }),
-      sepalMat: new THREE.MeshStandardMaterial({
-        color: 0x16a34a,
-        roughness: 0.65,
-        side: THREE.DoubleSide,
-      }),
-      species: {
-        sunflower: {
-          outerGeo: this.createCurvedPetalGeometry({
-            width: 0.34,
-            length: 0.78,
-            bellyPower: 0.84,
-            cupDepth: 0.05,
-            archForward: 0.12,
-            curlBack: 0.2,
-          }),
-          innerGeo: this.createCurvedPetalGeometry({
-            width: 0.3,
-            length: 0.64,
-            bellyPower: 0.82,
-            cupDepth: 0.07,
-            archForward: 0.16,
-            curlBack: 0.12,
-          }),
-          tex: this.createPetalTexture([
-            [0.0, '#d97706'],
-            [0.25, '#f59e0b'],
-            [0.7, '#facc15'],
-            [1.0, '#fef08a'],
-          ], 'rgba(180, 83, 9, 0.24)'),
-          emissive: 0x78350f,
-          ringColor: 0x92400e,
-          stamenColor: 0xfde047,
-        },
-        daisy: {
-          outerGeo: this.createCurvedPetalGeometry({
-            width: 0.28,
-            length: 0.82,
-            bellyPower: 0.76,
-            cupDepth: 0.04,
-            archForward: 0.1,
-            curlBack: 0.22,
-          }),
-          innerGeo: this.createCurvedPetalGeometry({
-            width: 0.25,
-            length: 0.72,
-            bellyPower: 0.76,
-            cupDepth: 0.05,
-            archForward: 0.14,
-            curlBack: 0.15,
-          }),
-          tex: this.createPetalTexture([
-            [0.0, '#fde68a'],
-            [0.2, '#fffbeb'],
-            [0.6, '#ffffff'],
-            [1.0, '#f8fafc'],
-          ], 'rgba(203, 213, 225, 0.35)'),
-          emissive: 0x334155,
-          ringColor: 0xfbbf24,
-          stamenColor: 0xf59e0b,
-        },
-        tulip: {
-          outerGeo: this.createCurvedPetalGeometry({
-            width: 0.74,
-            length: 0.94,
-            bellyPower: 0.68,
-            cupDepth: -0.18,
-            archForward: 0.34,
-            curlBack: 0.06,
-          }),
-          innerGeo: this.createCurvedPetalGeometry({
-            width: 0.66,
-            length: 0.86,
-            bellyPower: 0.66,
-            cupDepth: -0.15,
-            archForward: 0.3,
-            curlBack: 0.04,
-          }),
-          tex: this.createPetalTexture([
-            [0.0, '#f59e0b'],
-            [0.22, '#f43f5e'],
-            [0.68, '#fb7185'],
-            [1.0, '#fecdd3'],
-          ], 'rgba(255, 241, 242, 0.25)'),
-          emissive: 0x881337,
-          ringColor: 0xfb7185,
-          stamenColor: 0xfef08a,
-        },
-        rose: {
-          outerGeo: this.createCurvedPetalGeometry({
-            width: 0.64,
-            length: 0.76,
-            bellyPower: 0.56,
-            cupDepth: -0.11,
-            archForward: 0.18,
-            curlBack: 0.24,
-            ruffleAmp: 0.035,
-          }),
-          innerGeo: this.createCurvedPetalGeometry({
-            width: 0.54,
-            length: 0.64,
-            bellyPower: 0.58,
-            cupDepth: -0.13,
-            archForward: 0.24,
-            curlBack: 0.12,
-            ruffleAmp: 0.025,
-          }),
-          tex: this.createPetalTexture([
-            [0.0, '#9d174d'],
-            [0.32, '#db2777'],
-            [0.72, '#f472b6'],
-            [1.0, '#fce7f3'],
-          ], 'rgba(253, 242, 248, 0.24)'),
-          emissive: 0x831843,
-          ringColor: 0xf472b6,
-          stamenColor: 0xfef08a,
-        },
-        sakura: {
-          outerGeo: this.createCurvedPetalGeometry({
-            width: 0.76,
-            length: 0.84,
-            bellyPower: 0.6,
-            cupDepth: -0.07,
-            archForward: 0.16,
-            curlBack: 0.14,
-            notchDepth: 0.17,
-          }),
-          innerGeo: null,
-          tex: this.createPetalTexture([
-            [0.0, '#ec4899'],
-            [0.26, '#f9a8d4'],
-            [0.68, '#fce7f3'],
-            [1.0, '#ffffff'],
-          ], 'rgba(244, 114, 182, 0.28)'),
-          emissive: 0x831843,
-          ringColor: 0xf9a8d4,
-          stamenColor: 0xfde047,
-        },
-      },
+      crownTextures,
     };
     return this.flowerAssets;
   }
 
-  // Build one lush, sculpted 3D flower for a student
+  // Build one lightweight, super cute colorful 2D-crowned flower for a student
   buildFlowerObject(student, position) {
     const assets = this.ensureFlowerAssets();
-    const speciesKey = assets.species[student.flowerType] ? student.flowerType : 'sunflower';
-    const sp = assets.species[speciesKey];
+    const speciesKey = assets.crownTextures[student.flowerType] ? student.flowerType : 'sunflower';
+    // Deterministic cute color variant per student name
+    const variantIdx = (student.name.charCodeAt(0) || 0) % 2;
+    const crownTex = assets.crownTextures[speciesKey][variantIdx];
 
     const root = new THREE.Group();
     root.position.copy(position);
@@ -1025,118 +1056,65 @@ export class Garden3D {
     // Slight organic height variation
     const stemHeight = 1.65 + (Math.abs(Math.sin(position.x * 3.1 + position.z)) * 0.45);
 
-    // Smooth curved botanical stem
-    const stemCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.07, stemHeight * 0.48, 0.05),
-      new THREE.Vector3(0, stemHeight, 0),
-    ]);
-    const stemGeo = new THREE.TubeGeometry(stemCurve, 12, 0.068, 10, false);
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.62 });
+    // Lightweight green stem (stops cleanly behind the tilted flower head so it never pokes through the face)
+    const stemLen = stemHeight - 0.14;
+    const stemGeo = new THREE.CylinderGeometry(0.052, 0.075, stemLen, 6);
+    stemGeo.translate(0, stemLen * 0.5, -0.05);
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
     const stem = new THREE.Mesh(stemGeo, stemMat);
     stem.castShadow = true;
     root.add(stem);
 
-    // 2 Lush 3D Curved Leaves with veins
+    // 2 Cute 2D Illustrated Leaves
     const leaf1 = new THREE.Mesh(assets.leafGeo, assets.leafMat);
-    leaf1.position.set(0.05, stemHeight * 0.38, 0.02);
-    leaf1.rotation.set(0.55, 0.35, -0.95);
-    leaf1.castShadow = true;
+    leaf1.position.set(0.05, stemHeight * 0.36, 0.02);
+    leaf1.rotation.set(0.25, 0.2, -0.95);
     root.add(leaf1);
 
     const leaf2 = new THREE.Mesh(assets.leafGeo, assets.leafMat);
-    leaf2.position.set(-0.05, stemHeight * 0.54, -0.02);
-    leaf2.rotation.set(0.45, -0.45, 0.98);
+    leaf2.position.set(-0.05, stemHeight * 0.52, -0.02);
+    leaf2.rotation.set(0.2, -0.25, 0.98);
     leaf2.scale.setScalar(0.88);
-    leaf2.castShadow = true;
     root.add(leaf2);
 
-    // Flower Head Group (tilted slightly upward so faces are clearly visible)
+    // Flower Head Group (tilted slightly upward so cute 2D petals & faces shine brightly)
     const headGroup = new THREE.Group();
     headGroup.position.set(0, stemHeight, 0);
     headGroup.rotation.x = -0.58;
     root.add(headGroup);
 
-    // Green botanical calyx (đài hoa) cradling ONLY the back (-Z) of the blossom
-    const calyxDome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.48, 16, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-      assets.sepalMat
-    );
-    calyxDome.rotation.x = Math.PI / 2;
-    calyxDome.scale.set(1.0, 0.52, 1.0);
-    calyxDome.position.z = -0.02;
-    headGroup.add(calyxDome);
-
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.3;
-      const sepal = new THREE.Mesh(assets.sepalGeo, assets.sepalMat);
-      sepal.rotation.z = a;
-      sepal.position.set(-Math.sin(a) * 0.25, Math.cos(a) * 0.25, -0.14);
-      sepal.rotation.x = 0.28;
-      headGroup.add(sepal);
-    }
-
-    // Petals according to flower species (cloned material per flower for independent absent opacity)
+    // Single lightweight 2D illustrated colorful flower crown
     const petalGroup = new THREE.Group();
     headGroup.add(petalGroup);
 
-    const petalMat = new THREE.MeshStandardMaterial({
-      map: sp.tex,
-      roughness: 0.42,
-      metalness: 0.02,
-      emissive: new THREE.Color(sp.emissive),
-      emissiveIntensity: 0.14,
+    const petalMat = new THREE.MeshBasicMaterial({
+      map: crownTex,
+      transparent: true,
+      alphaTest: 0.15,
       side: THREE.DoubleSide,
     });
+    const crownMesh = new THREE.Mesh(assets.crownGeo, petalMat);
+    crownMesh.userData.studentId = student.id;
+    petalGroup.add(crownMesh);
 
-    this.populatePetals(petalGroup, speciesKey, sp, petalMat);
-
-    // Decorative floral ring framing the student's face
-    const rimMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(0.51, 0.055, 12, 32),
-      new THREE.MeshStandardMaterial({
-        color: sp.ringColor,
-        roughness: 0.45,
-        metalness: 0.08,
-      })
-    );
-    rimMesh.position.z = 0.04;
-    headGroup.add(rimMesh);
-
-    // Tiny cute stamen pearls around the floral rim
-    const stamenGeo = new THREE.SphereGeometry(0.036, 8, 8);
-    const stamenMat = new THREE.MeshStandardMaterial({
-      color: sp.stamenColor,
-      emissive: sp.stamenColor,
-      emissiveIntensity: 0.25,
-      roughness: 0.35,
-    });
-    const stamenCount = speciesKey === 'sakura' ? 12 : 16;
-    for (let i = 0; i < stamenCount; i++) {
-      const a = (i / stamenCount) * Math.PI * 2;
-      const dot = new THREE.Mesh(stamenGeo, stamenMat);
-      dot.position.set(Math.cos(a) * 0.54, Math.sin(a) * 0.54, 0.065);
-      headGroup.add(dot);
-    }
-
-    // Circular Student Face Disc
+    // Circular Student Face Disc nestled cleanly in the center of the 2D flower
     const faceTex = this.createFaceTexture(student.photo);
     const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-    const faceMesh = new THREE.Mesh(new THREE.CircleGeometry(0.49, 32), faceMat);
-    faceMesh.position.z = 0.06;
+    const faceMesh = new THREE.Mesh(new THREE.CircleGeometry(0.47, 28), faceMat);
+    faceMesh.position.z = 0.03;
     faceMesh.userData.studentId = student.id;
     headGroup.add(faceMesh);
 
     // Invisible larger click hitbox for easy clicking
     const hitbox = new THREE.Mesh(
-      new THREE.SphereGeometry(0.98, 10, 10),
+      new THREE.SphereGeometry(0.98, 8, 8),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     hitbox.userData.studentId = student.id;
     headGroup.add(hitbox);
 
     // Subtle ground halo ring (visible when picked or winner)
-    const haloGeo = new THREE.RingGeometry(0.65, 0.88, 32);
+    const haloGeo = new THREE.RingGeometry(0.65, 0.88, 28);
     haloGeo.rotateX(-Math.PI / 2);
     const haloMat = new THREE.MeshBasicMaterial({
       color: 0xfbbf24,
@@ -1153,12 +1131,12 @@ export class Garden3D {
     const labelMat = new THREE.SpriteMaterial({ map: labelTex, transparent: true, depthTest: false });
     const labelSprite = new THREE.Sprite(labelMat);
     labelSprite.scale.set(2.35, 0.58, 1);
-    labelSprite.position.set(0, stemHeight + 1.28, 0);
+    labelSprite.position.set(0, stemHeight + 1.32, 0);
     labelSprite.renderOrder = 5;
     root.add(labelSprite);
 
     this.scene.add(root);
-    this.flowerMeshes.push(hitbox, faceMesh);
+    this.flowerMeshes.push(hitbox, faceMesh, crownMesh);
 
     const flowerObj = {
       id: student.id,
@@ -1184,45 +1162,6 @@ export class Garden3D {
     return flowerObj;
   }
 
-  populatePetals(petalGroup, type, sp, petalMat) {
-    const placeRing = (geo, count, radius, zOffset, tiltX, angleOffset = 0, scale = 1) => {
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + angleOffset;
-        const pivot = new THREE.Group();
-        pivot.rotation.z = a;
-        const p = new THREE.Mesh(geo, petalMat);
-        p.position.set(0, radius, zOffset);
-        p.rotation.x = tiltX;
-        p.scale.setScalar(scale);
-        p.castShadow = true;
-        pivot.add(p);
-        petalGroup.add(pivot);
-      }
-    };
-
-    if (type === 'sunflower') {
-      // 2 lush staggered golden rings
-      placeRing(sp.outerGeo, 14, 0.44, -0.05, 0.18, 0, 1.04);
-      placeRing(sp.innerGeo, 14, 0.43, 0.0, 0.02, Math.PI / 14, 0.96);
-    } else if (type === 'daisy') {
-      // 2 graceful slender white rings
-      placeRing(sp.outerGeo, 12, 0.44, -0.05, 0.16, 0, 1.02);
-      placeRing(sp.innerGeo, 12, 0.43, 0.0, 0.03, Math.PI / 12, 0.94);
-    } else if (type === 'tulip') {
-      // 2 overlapping cupped tulip layers embracing the face
-      placeRing(sp.outerGeo, 5, 0.36, -0.04, -0.14, 0, 1.02);
-      placeRing(sp.innerGeo, 5, 0.37, 0.01, -0.24, Math.PI / 5, 0.94);
-    } else if (type === 'rose') {
-      // 3 rich concentric ruffled rose tiers
-      placeRing(sp.outerGeo, 9, 0.44, -0.08, 0.22, 0, 1.08);
-      placeRing(sp.outerGeo, 8, 0.40, -0.03, 0.04, 0.35, 0.96);
-      placeRing(sp.innerGeo, 6, 0.38, 0.02, -0.16, 0.72, 0.86);
-    } else {
-      // Sakura: 5 iconic heart-notched cherry blossom petals
-      placeRing(sp.outerGeo, 5, 0.38, -0.01, 0.06, 0.15, 1.05);
-    }
-  }
-
   applyFlowerVisualState(f) {
     const s = f.student;
     // Update nameplate texture
@@ -1234,7 +1173,7 @@ export class Garden3D {
       // Sleeping / drooping flower
       f.headGroup.rotation.x = 0.55; // droop down
       f.petalGroup.scale.set(0.75, 0.75, 0.75);
-      f.petalMat.opacity = 0.65;
+      f.petalMat.opacity = 0.58;
       f.petalMat.transparent = true;
       f.halo.material.opacity = 0;
       f.targetScale = 0.88;
@@ -1242,7 +1181,7 @@ export class Garden3D {
       f.headGroup.rotation.x = -0.58;
       f.petalGroup.scale.set(1, 1, 1);
       f.petalMat.opacity = 1;
-      f.petalMat.transparent = false;
+      f.petalMat.transparent = true;
       f.targetScale = f.isWinner ? 1.32 : (s.picked ? 0.94 : 1.0);
       f.halo.material.opacity = f.isWinner ? 0.95 : (s.picked ? 0.45 : 0);
       f.halo.material.color.setHex(f.isWinner ? 0xfbbf24 : 0x34d399);
