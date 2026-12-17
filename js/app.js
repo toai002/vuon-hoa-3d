@@ -459,7 +459,7 @@ function showWinnerModal(winners, special, roundNum = 1) {
 
   for (const stu of winners) {
     const item = document.createElement('div');
-    item.className = 'winner-item';
+    item.className = winners.length === 1 ? 'winner-item single-winner' : 'winner-item';
     const fLabel = FLOWER_TYPES[stu.flowerType]?.label || '🌻 Hướng dương';
 
     item.innerHTML = `
@@ -710,7 +710,7 @@ bulkPhotoInput.addEventListener('change', async (e) => {
 
   for (const file of files) {
     try {
-      const photoData = await processUploadedPhoto(file, 256);
+      const photoData = await processUploadedPhoto(file, 384);
       // Clean filename as student name
       const cleanName = file.name
         .replace(/\.[^/.]+$/, '')
@@ -740,7 +740,7 @@ bulkPhotoInput.addEventListener('change', async (e) => {
 singlePhotoInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  pendingSinglePhoto = await processUploadedPhoto(file, 256);
+  pendingSinglePhoto = await processUploadedPhoto(file, 384);
   singlePhotoStatus.textContent = `✅ ${file.name}`;
 });
 
@@ -779,7 +779,7 @@ replacePhotoInput.addEventListener('change', async (e) => {
   const cls = getActiveClass();
   const stu = cls.students.find((s) => s.id === replaceTargetStudentId);
   if (stu) {
-    stu.photo = await processUploadedPhoto(file, 256);
+    stu.photo = await processUploadedPhoto(file, 384);
     persist();
     reloadGarden();
   }

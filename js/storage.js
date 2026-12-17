@@ -127,8 +127,8 @@ export function generateAvatarDataUrl(name, seedIndex = 0) {
   return canvas.toDataURL('image/jpeg', 0.86);
 }
 
-// Crop any uploaded image to a clean 256x256 square portrait (centered)
-export function processUploadedPhoto(file, size = 256) {
+// Crop any uploaded image to a clean 384x384 square portrait (centered) for sharp display
+export function processUploadedPhoto(file, size = 384) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

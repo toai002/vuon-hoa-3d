@@ -1168,7 +1168,7 @@ export class Garden3D {
       f.petalGroup.scale.set(1, 1, 1);
       f.petalMat.opacity = 1;
       f.petalMat.transparent = true;
-      f.targetScale = f.isWinner ? 1.32 : (s.picked ? 0.94 : 1.0);
+      f.targetScale = f.isWinner ? 1.42 : (s.picked ? 0.94 : 1.0);
       f.halo.material.opacity = f.isWinner ? 0.95 : (s.picked ? 0.45 : 0);
       f.halo.material.color.setHex(f.isWinner ? 0xfbbf24 : 0x34d399);
     }
@@ -1628,8 +1628,8 @@ export class Garden3D {
   focusOnWinner(flowerObj) {
     const wp = flowerObj.root.position;
     this.camLerp = {
-      pos: new THREE.Vector3(wp.x, flowerObj.stemHeight + 2.7, wp.z + 5.2),
-      target: new THREE.Vector3(wp.x, flowerObj.stemHeight + 0.3, wp.z),
+      pos: new THREE.Vector3(wp.x, flowerObj.stemHeight + 1.9, wp.z + 3.95),
+      target: new THREE.Vector3(wp.x, flowerObj.stemHeight + 0.15, wp.z),
       speed: 2.8,
     };
   }
