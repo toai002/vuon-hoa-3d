@@ -1,10 +1,95 @@
-// Procedural Web Audio API sound & music engine (zero external files required)
+// Procedural Web Audio API sound, multi-track upbeat music & applause/cheering engine
+
+const AUDIO_PREFS_KEY = 'vuon_hoa_3d_audio_prefs_v1';
+
+export const BG_TRACKS = [
+  { id: 'garden',    label: '🌼 Khu Vườn Nắng Mai' },
+  { id: 'playtime',  label: '🎈 Giờ Chơi Vui Nhộn' },
+  { id: 'butterfly', label: '🦋 Vũ Điệu Bướm Xuân' },
+  { id: 'adventure', label: '🌟 Phiêu Lưu Cổ Tích' },
+];
+
+// Upbeat, kid-friendly procedural melody patterns (frequencies in Hz, 0 = rest)
+const TRACK_PATTERNS = {
+  garden: {
+    tempoMs: 260,
+    leadType: 'triangle',
+    bassType: 'sine',
+    lead: [
+      523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 0,
+      587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 523.25, 0,
+      659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25,
+      783.99, 659.25, 587.33, 523.25, 523.25, 0, 0, 0,
+    ],
+    bass: [
+      261.63, 0, 329.63, 0, 220.0, 0, 261.63, 0,
+      293.66, 0, 392.0, 0, 261.63, 0, 196.0, 0,
+    ],
+    perc: [1, 0, 2, 0, 1, 0, 2, 2],
+  },
+  playtime: {
+    tempoMs: 215,
+    leadType: 'square',
+    bassType: 'triangle',
+    lead: [
+      523.25, 0, 659.25, 783.99, 1046.5, 0, 783.99, 659.25,
+      587.33, 659.25, 698.46, 587.33, 783.99, 0, 0, 0,
+      880.0, 0, 783.99, 659.25, 698.46, 659.25, 587.33, 523.25,
+      587.33, 783.99, 659.25, 523.25, 523.25, 0, 0, 0,
+    ],
+    bass: [
+      261.63, 392.0, 261.63, 392.0, 293.66, 392.0, 293.66, 392.0,
+      220.0, 329.63, 293.66, 349.23, 261.63, 392.0, 261.63, 0,
+    ],
+    perc: [1, 2, 1, 2, 1, 2, 1, 0],
+  },
+  butterfly: {
+    tempoMs: 290,
+    leadType: 'sine',
+    bassType: 'triangle',
+    lead: [
+      659.25, 783.99, 1046.5, 987.77, 880.0, 783.99,
+      698.46, 880.0, 783.99, 659.25, 587.33, 0,
+      659.25, 783.99, 1046.5, 1174.66, 1046.5, 880.0,
+      783.99, 659.25, 587.33, 523.25, 523.25, 0,
+    ],
+    bass: [
+      261.63, 392.0, 392.0, 220.0, 329.63, 329.63,
+      174.61, 261.63, 261.63, 196.0, 293.66, 293.66,
+    ],
+    perc: [1, 0, 2, 1, 0, 2],
+  },
+  adventure: {
+    tempoMs: 195,
+    leadType: 'triangle',
+    bassType: 'sawtooth',
+    lead: [
+      523.25, 523.25, 659.25, 783.99, 0, 659.25, 783.99, 1046.5,
+      880.0, 783.99, 659.25, 587.33, 659.25, 0, 0, 0,
+      698.46, 698.46, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33,
+      659.25, 783.99, 880.0, 987.77, 1046.5, 0, 0, 0,
+    ],
+    bass: [
+      130.81, 0, 196.0, 0, 164.81, 0, 196.0, 0,
+      174.61, 0, 220.0, 0, 196.0, 0, 130.81, 0,
+    ],
+    perc: [1, 0, 2, 1, 1, 0, 2, 2],
+  },
+};
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
-    this.soundEnabled = true;
-    this.musicEnabled = false;
+    this.sfxGain = null;
+    this.musicGain = null;
+
+    const saved = this.loadPrefs();
+    this.soundEnabled = saved.soundEnabled;
+    this.musicEnabled = saved.musicEnabled;
+    this.sfxVolume = saved.sfxVolume;       // 0..1
+    this.musicVolume = saved.musicVolume;   // 0..1
+    this.trackId = saved.trackId;
+
     this.bgTimer = null;
     this.suspenseTimer = null;
     this.bgStep = 0;
@@ -13,11 +98,48 @@ class SoundEngine {
     this.initSpeechVoices();
   }
 
+  loadPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_PREFS_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        return {
+          soundEnabled: p.soundEnabled ?? true,
+          musicEnabled: p.musicEnabled ?? false,
+          sfxVolume: typeof p.sfxVolume === 'number' ? p.sfxVolume : 0.85,
+          musicVolume: typeof p.musicVolume === 'number' ? p.musicVolume : 0.45,
+          trackId: TRACK_PATTERNS[p.trackId] ? p.trackId : 'garden',
+        };
+      }
+    } catch {}
+    return {
+      soundEnabled: true,
+      musicEnabled: false,
+      sfxVolume: 0.85,
+      musicVolume: 0.45,
+      trackId: 'garden',
+    };
+  }
+
+  savePrefs() {
+    try {
+      localStorage.setItem(
+        AUDIO_PREFS_KEY,
+        JSON.stringify({
+          soundEnabled: this.soundEnabled,
+          musicEnabled: this.musicEnabled,
+          sfxVolume: this.sfxVolume,
+          musicVolume: this.musicVolume,
+          trackId: this.trackId,
+        })
+      );
+    } catch {}
+  }
+
   initSpeechVoices() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const pickVietnameseVoice = () => {
       const voices = window.speechSynthesis.getVoices() || [];
-      // Prefer natural Vietnamese voices (Edge HoaiMy/NamMinh, Google Tiếng Việt, or any vi-VN voice)
       this.viVoice =
         voices.find((v) => /vi/i.test(v.lang) && /HoaiMy|Natural|Google/i.test(v.name)) ||
         voices.find((v) => /^vi/i.test(v.lang)) ||
@@ -28,43 +150,18 @@ class SoundEngine {
     window.speechSynthesis.onvoiceschanged = pickVietnameseVoice;
   }
 
-  speakInvite(studentNames) {
-    if (!this.soundEnabled) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const names = (Array.isArray(studentNames) ? studentNames : [studentNames])
-      .map((n) => String(n || '').trim())
-      .filter(Boolean);
-    if (names.length === 0) return;
-
-    const text =
-      names.length === 1
-        ? `Mời bạn ${names[0]}`
-        : `Mời các bạn ${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}`;
-
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'vi-VN';
-      if (this.viVoice) utter.voice = this.viVoice;
-      utter.rate = 0.96;
-      utter.pitch = 1.05;
-      utter.volume = 1.0;
-      window.speechSynthesis.speak(utter);
-    } catch (err) {
-      console.warn('Speech synthesis unavailable:', err);
-    }
-  }
-
-  stopSpeaking() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-  }
-
   ensureContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.soundEnabled ? this.sfxVolume : 0;
+      this.sfxGain.connect(this.ctx.destination);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.musicEnabled ? this.musicVolume : 0;
+      this.musicGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -72,27 +169,66 @@ class SoundEngine {
     return this.ctx;
   }
 
+  setSfxVolume(vol) {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.soundEnabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.03);
+    }
+    this.savePrefs();
+  }
+
+  setMusicVolume(vol) {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.musicEnabled ? this.musicVolume : 0, this.ctx.currentTime, 0.03);
+    }
+    this.savePrefs();
+  }
+
+  setTrack(trackId) {
+    if (!TRACK_PATTERNS[trackId]) return;
+    this.trackId = trackId;
+    this.bgStep = 0;
+    this.savePrefs();
+    if (this.musicEnabled) {
+      this.startBgMusic();
+    }
+  }
+
   setSoundEnabled(enabled) {
     this.soundEnabled = enabled;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(enabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.03);
+    }
     if (!enabled) {
       this.stopSuspenseLoop();
       this.stopSpeaking();
     }
+    this.savePrefs();
   }
 
   setMusicEnabled(enabled) {
     this.musicEnabled = enabled;
     if (enabled) {
       this.ensureContext();
+      if (this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.04);
+      }
       this.startBgMusic();
     } else {
+      if (this.musicGain && this.ctx) {
+        this.musicGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+      }
       this.stopBgMusic();
     }
+    this.savePrefs();
   }
 
-  playTone(freq, duration = 0.2, type = 'sine', volume = 0.14, delay = 0) {
-    if (!this.soundEnabled && !this.musicEnabled) return;
+  playTone(freq, duration = 0.2, type = 'sine', volume = 0.14, delay = 0, bus = 'sfx') {
+    if (bus === 'sfx' && !this.soundEnabled) return;
+    if (bus === 'music' && !this.musicEnabled) return;
     const ctx = this.ensureContext();
+    const dest = bus === 'music' ? this.musicGain : this.sfxGain;
     const now = ctx.currentTime + delay;
 
     const osc = ctx.createOscillator();
@@ -100,32 +236,74 @@ class SoundEngine {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
 
+    // Gentle low-pass on square/sawtooth so melodies stay warm and cute
+    let targetNode = gain;
+    if (type === 'square' || type === 'sawtooth') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1600;
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(targetNode);
+    }
+
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(volume, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(dest);
     osc.start(now);
-    osc.stop(now + duration + 0.02);
+    osc.stop(now + duration + 0.03);
   }
 
-  // Gentle pentatonic garden music-box loop
+  // Soft playful percussion tick for upbeat background tracks
+  playPerc(kind) {
+    if (!this.musicEnabled) return;
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    if (kind === 1) {
+      // Soft bouncy kick/wood-drum
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.08);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.musicGain);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } else if (kind === 2) {
+      // Light woodblock / shaker pop
+      this.playTone(920, 0.045, 'triangle', 0.045, 0, 'music');
+    }
+  }
+
   startBgMusic() {
     this.stopBgMusic();
     if (!this.musicEnabled) return;
-    const notes = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33];
-    const bass = [261.63, 293.66, 329.63, 261.63];
+    const track = TRACK_PATTERNS[this.trackId] || TRACK_PATTERNS.garden;
     this.bgTimer = setInterval(() => {
       if (!this.musicEnabled || this.suspenseTimer) return;
-      const note = notes[this.bgStep % notes.length];
-      this.playTone(note, 0.55, 'sine', 0.045);
-      if (this.bgStep % 2 === 0) {
-        const b = bass[(this.bgStep / 2) % bass.length];
-        this.playTone(b, 0.8, 'triangle', 0.03);
+      const leadNote = track.lead[this.bgStep % track.lead.length];
+      const bassNote = track.bass[this.bgStep % track.bass.length];
+      const percHit = track.perc[this.bgStep % track.perc.length];
+
+      if (leadNote > 0) {
+        const vol = track.leadType === 'square' ? 0.065 : 0.11;
+        this.playTone(leadNote, track.tempoMs / 1000 * 1.15, track.leadType, vol, 0, 'music');
+      }
+      if (bassNote > 0) {
+        const bVol = track.bassType === 'sawtooth' ? 0.045 : 0.08;
+        this.playTone(bassNote, track.tempoMs / 1000 * 1.4, track.bassType, bVol, 0, 'music');
+      }
+      if (percHit > 0) {
+        this.playPerc(percHit);
       }
       this.bgStep++;
-    }, 520);
+    }, track.tempoMs);
   }
 
   stopBgMusic() {
@@ -145,10 +323,10 @@ class SoundEngine {
     this.suspenseTimer = setInterval(() => {
       if (!this.soundEnabled) return;
       const base = pattern[this.suspenseStep % pattern.length];
-      const pitchLift = 1 + Math.min(this.suspenseStep * 0.008, 0.25);
-      this.playTone(base * pitchLift, 0.14, 'triangle', 0.09);
+      const pitchLift = 1 + Math.min(this.suspenseStep * 0.006, 0.22);
+      this.playTone(base * pitchLift, 0.14, 'triangle', 0.11, 0, 'sfx');
       this.suspenseStep++;
-    }, 165);
+    }, 170);
   }
 
   stopSuspenseLoop() {
@@ -161,90 +339,159 @@ class SoundEngine {
   playLaunch() {
     if (!this.soundEnabled) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => this.playTone(n, 0.2, 'sine', 0.11, i * 0.055));
-  }
-
-  // Playful "tease / fake-out" whoosh when butterfly swoops near a decoy flower
-  playTease() {
-    if (!this.soundEnabled) return;
-    const ctx = this.ensureContext();
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(360, now);
-    osc.frequency.exponentialRampToValueAtTime(760, now + 0.11);
-    osc.frequency.exponentialRampToValueAtTime(420, now + 0.24);
-
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.13, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.28);
+    notes.forEach((n, i) => this.playTone(n, 0.2, 'sine', 0.13, i * 0.055, 'sfx'));
   }
 
   playSpecialSpawn() {
     if (!this.soundEnabled) return;
     const sparkle = [659.25, 783.99, 987.77, 1318.5, 1567.98];
-    sparkle.forEach((n, i) => this.playTone(n, 0.35, 'sine', 0.12, i * 0.06));
+    sparkle.forEach((n, i) => this.playTone(n, 0.35, 'sine', 0.14, i * 0.06, 'sfx'));
   }
 
-  // Victory fanfare + sparkle + synthesized applause burst
-  playVictory() {
+  // Rich celebratory crowd applause + joyful cheering ("Yay! / Hoan hô!")
+  playApplauseAndCheer(delayStart = 0.15) {
     if (!this.soundEnabled) return;
-    this.stopSuspenseLoop();
     const ctx = this.ensureContext();
+    const baseTime = ctx.currentTime + delayStart;
 
-    // Cheerful fanfare
-    const fanfare = [
-      { f: 523.25, t: 0.0, d: 0.18 },
-      { f: 659.25, t: 0.1, d: 0.18 },
-      { f: 783.99, t: 0.2, d: 0.2 },
-      { f: 1046.5, t: 0.32, d: 0.65 },
-      { f: 1318.5, t: 0.36, d: 0.55 },
-      { f: 1567.98, t: 0.42, d: 0.6 },
-    ];
-    fanfare.forEach((n) => this.playTone(n.f, n.d, 'triangle', 0.14, n.t));
-
-    // Synthesized short applause bursts (filtered noise claps)
-    for (let i = 0; i < 16; i++) {
-      const start = ctx.currentTime + 0.25 + Math.random() * 0.9;
-      const len = Math.floor(ctx.sampleRate * 0.06);
+    // 1. Dense, natural layered crowd clapping (~44 overlapping claps over 2.2s)
+    for (let i = 0; i < 44; i++) {
+      // Fade in quickly, sustain, then taper out naturally
+      const tNorm = i / 44;
+      const offset = tNorm * 2.1 + Math.random() * 0.18;
+      const start = baseTime + offset;
+      const clapDur = 0.045 + Math.random() * 0.035;
+      const len = Math.floor(ctx.sampleRate * clapDur);
       const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let j = 0; j < len; j++) {
-        data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (len * 0.28));
+        data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (len * 0.25));
       }
       const noise = ctx.createBufferSource();
       noise.buffer = buffer;
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = 1100 + Math.random() * 900;
-      filter.Q.value = 1.2;
+      filter.frequency.value = 950 + Math.random() * 1650;
+      filter.Q.value = 0.9 + Math.random() * 1.1;
 
+      const env = tNorm < 0.15 ? tNorm / 0.15 : tNorm > 0.75 ? (1 - tNorm) / 0.25 : 1;
       const gain = ctx.createGain();
-      gain.gain.value = 0.06 + Math.random() * 0.04;
+      gain.gain.value = (0.08 + Math.random() * 0.065) * Math.max(0.25, env);
 
       noise.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.sfxGain);
       noise.start(start);
+    }
+
+    // 2. Warm crowd "Hoan hô / Yay!" cheer swell (formant-filtered noise + joyful rising whoops)
+    const cheerDur = 1.65;
+    const cheerLen = Math.floor(ctx.sampleRate * cheerDur);
+    const cheerBuf = ctx.createBuffer(1, cheerLen, ctx.sampleRate);
+    const cData = cheerBuf.getChannelData(0);
+    for (let j = 0; j < cheerLen; j++) {
+      cData[j] = Math.random() * 2 - 1;
+    }
+
+    // Two vocal formant bands ("Ah / Yay!")
+    [720, 1480].forEach((freq, idx) => {
+      const src = ctx.createBufferSource();
+      src.buffer = cheerBuf;
+
+      const formant = ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.setValueAtTime(freq * 0.88, baseTime + 0.05);
+      formant.frequency.exponentialRampToValueAtTime(freq * 1.18, baseTime + 0.55);
+      formant.frequency.exponentialRampToValueAtTime(freq * 0.95, baseTime + cheerDur);
+      formant.Q.value = 4.2;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, baseTime + 0.05);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.12 : 0.08, baseTime + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.001, baseTime + cheerDur);
+
+      src.connect(formant);
+      formant.connect(g);
+      g.connect(this.sfxGain);
+      src.start(baseTime + 0.05);
+    });
+
+    // 3. Two cheerful playful "Whoo-hoo!" rising pitch flourishes
+    [0.12, 0.42].forEach((off, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      const f0 = idx === 0 ? 520 : 640;
+      osc.frequency.setValueAtTime(f0, baseTime + off);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.65, baseTime + off + 0.24);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.35, baseTime + off + 0.42);
+      g.gain.setValueAtTime(0.001, baseTime + off);
+      g.gain.linearRampToValueAtTime(0.065, baseTime + off + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, baseTime + off + 0.45);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(baseTime + off);
+      osc.stop(baseTime + off + 0.48);
+    });
+  }
+
+  // Victory fanfare + sparkling chimes + full crowd applause & cheering
+  playVictory() {
+    if (!this.soundEnabled) return;
+    this.stopSuspenseLoop();
+
+    // Cheerful celebratory brass/bell fanfare
+    const fanfare = [
+      { f: 523.25, t: 0.0,  d: 0.16 },
+      { f: 659.25, t: 0.09, d: 0.16 },
+      { f: 783.99, t: 0.18, d: 0.18 },
+      { f: 1046.5, t: 0.28, d: 0.65 },
+      { f: 1318.5, t: 0.32, d: 0.58 },
+      { f: 1567.98, t: 0.38, d: 0.62 },
+    ];
+    fanfare.forEach((n) => this.playTone(n.f, n.d, 'triangle', 0.16, n.t, 'sfx'));
+
+    // Full applause + cheering!
+    this.playApplauseAndCheer(0.22);
+  }
+
+  speakInvite(studentNames) {
+    if (!this.soundEnabled || this.sfxVolume <= 0.01) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const names = (Array.isArray(studentNames) ? studentNames : [studentNames])
+      .map((n) => String(n || '').trim())
+      .filter(Boolean);
+    if (names.length === 0) return;
+
+    const text =
+      names.length === 1
+        ? `Mời bạn ${names[0]}`
+        : `Mời các bạn ${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}`;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'vi-VN';
+      if (this.viVoice) utter.voice = this.viVoice;
+      utter.rate = 0.96;
+      utter.pitch = 1.05;
+      utter.volume = Math.max(0.1, Math.min(1, this.sfxVolume));
+      window.speechSynthesis.speak(utter);
+    } catch (err) {
+      console.warn('Speech synthesis unavailable:', err);
     }
   }
 
-  playStar() {
-    if (!this.soundEnabled) return;
-    this.playTone(880, 0.14, 'sine', 0.13, 0);
-    this.playTone(1318.5, 0.28, 'sine', 0.14, 0.09);
+  stopSpeaking() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
   }
 
   playToggle() {
     if (!this.soundEnabled) return;
-    this.playTone(520, 0.09, 'sine', 0.08, 0);
+    this.playTone(520, 0.09, 'sine', 0.09, 0, 'sfx');
   }
 }
 

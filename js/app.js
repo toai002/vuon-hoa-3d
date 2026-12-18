@@ -1,5 +1,5 @@
 import { Garden3D } from './garden3d.js';
-import { soundEngine } from './audio.js';
+import { BG_TRACKS, soundEngine } from './audio.js';
 import {
   FLOWER_TYPES,
   FLOWER_TYPE_KEYS,
@@ -48,6 +48,15 @@ const btnResetGarden = document.getElementById('btnResetGarden');
 const btnCameraReset = document.getElementById('btnCameraReset');
 const btnSound = document.getElementById('btnSound');
 const btnMusic = document.getElementById('btnMusic');
+const btnAudioPanel = document.getElementById('btnAudioPanel');
+const audioPopover = document.getElementById('audioPopover');
+const btnCloseAudio = document.getElementById('btnCloseAudio');
+const sfxVolumeSlider = document.getElementById('sfxVolumeSlider');
+const sfxVolumeVal = document.getElementById('sfxVolumeVal');
+const musicVolumeSlider = document.getElementById('musicVolumeSlider');
+const musicVolumeVal = document.getElementById('musicVolumeVal');
+const bgTrackSelect = document.getElementById('bgTrackSelect');
+const btnTestCheer = document.getElementById('btnTestCheer');
 
 const winnerModal = document.getElementById('winnerModal');
 const winnerSpecialBadge = document.getElementById('winnerSpecialBadge');
@@ -568,9 +577,73 @@ btnMusic.addEventListener('click', () => {
   const next = !soundEngine.musicEnabled;
   soundEngine.setMusicEnabled(next);
   btnMusic.classList.toggle('muted', !next);
-  showBanner('🎵', next ? 'Đã bật nhạc nền khu vườn' : 'Đã tắt nhạc nền', false, 1800);
+  const trackLabel = BG_TRACKS.find((t) => t.id === soundEngine.trackId)?.label || 'nhạc nền';
+  showBanner('🎵', next ? `Đang phát: ${trackLabel}` : 'Đã tắt nhạc nền', false, 2000);
 });
-btnMusic.classList.add('muted');
+
+// Initialize audio UI state from saved preferences
+btnSound.textContent = soundEngine.soundEnabled ? '🔊' : '🔇';
+btnSound.classList.toggle('muted', !soundEngine.soundEnabled);
+btnMusic.classList.toggle('muted', !soundEngine.musicEnabled);
+
+sfxVolumeSlider.value = Math.round(soundEngine.sfxVolume * 100);
+sfxVolumeVal.textContent = `${sfxVolumeSlider.value}%`;
+musicVolumeSlider.value = Math.round(soundEngine.musicVolume * 100);
+musicVolumeVal.textContent = `${musicVolumeSlider.value}%`;
+
+BG_TRACKS.forEach((t) => {
+  const opt = document.createElement('option');
+  opt.value = t.id;
+  opt.textContent = t.label;
+  if (t.id === soundEngine.trackId) opt.selected = true;
+  bgTrackSelect.appendChild(opt);
+});
+
+btnAudioPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audioPopover.classList.toggle('hidden');
+});
+
+btnCloseAudio.addEventListener('click', () => {
+  audioPopover.classList.add('hidden');
+});
+
+document.addEventListener('click', (e) => {
+  if (!audioPopover.classList.contains('hidden') && !audioPopover.contains(e.target) && e.target !== btnAudioPanel) {
+    audioPopover.classList.add('hidden');
+  }
+});
+
+sfxVolumeSlider.addEventListener('input', () => {
+  const pct = Number(sfxVolumeSlider.value);
+  sfxVolumeVal.textContent = `${pct}%`;
+  soundEngine.setSfxVolume(pct / 100);
+});
+
+musicVolumeSlider.addEventListener('input', () => {
+  const pct = Number(musicVolumeSlider.value);
+  musicVolumeVal.textContent = `${pct}%`;
+  soundEngine.setMusicVolume(pct / 100);
+});
+
+bgTrackSelect.addEventListener('change', () => {
+  soundEngine.setTrack(bgTrackSelect.value);
+  if (!soundEngine.musicEnabled) {
+    soundEngine.setMusicEnabled(true);
+    btnMusic.classList.remove('muted');
+  }
+  const label = BG_TRACKS.find((t) => t.id === bgTrackSelect.value)?.label || '';
+  showBanner('🎼', `Đang phát: ${label}`, false, 2000);
+});
+
+btnTestCheer.addEventListener('click', () => {
+  if (!soundEngine.soundEnabled) {
+    soundEngine.setSoundEnabled(true);
+    btnSound.textContent = '🔊';
+    btnSound.classList.remove('muted');
+  }
+  soundEngine.playVictory();
+});
 
 btnForceSpecial.addEventListener('click', () => {
   forceSpecialNext = !forceSpecialNext;

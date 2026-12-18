@@ -45,11 +45,43 @@
       </div>
 
       <button id="btnCameraReset" class="icon-btn" title="Đặt lại góc nhìn 3D">🎥</button>
-      <button id="btnSound" class="icon-btn" title="Bật/tắt âm thanh">🔊</button>
+      <button id="btnSound" class="icon-btn" title="Bật/tắt âm thanh hiệu ứng">🔊</button>
       <button id="btnMusic" class="icon-btn" title="Bật/tắt nhạc nền">🎵</button>
+      <button id="btnAudioPanel" class="icon-btn" title="Tùy chỉnh âm lượng & chọn nhạc nền">🎚️</button>
       <button id="btnOpenDrawer" class="primary-pill-btn">👩‍🏫 Quản lý lớp</button>
     </div>
   </header>
+
+  <!-- Audio Settings Popover -->
+  <div id="audioPopover" class="audio-popover hidden">
+    <div class="audio-popover-header">
+      <span>🎚️ Cài đặt Âm thanh & Nhạc nền</span>
+      <button id="btnCloseAudio" class="audio-close-btn" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="audio-row">
+      <div class="audio-label-row">
+        <label for="sfxVolumeSlider">🔊 Hiệu ứng & Giọng đọc</label>
+        <span id="sfxVolumeVal">85%</span>
+      </div>
+      <input type="range" id="sfxVolumeSlider" min="0" max="100" value="85" />
+    </div>
+
+    <div class="audio-row">
+      <div class="audio-label-row">
+        <label for="musicVolumeSlider">🎵 Âm lượng nhạc nền</label>
+        <span id="musicVolumeVal">45%</span>
+      </div>
+      <input type="range" id="musicVolumeSlider" min="0" max="100" value="45" />
+    </div>
+
+    <div class="audio-row">
+      <label for="bgTrackSelect" class="audio-select-label">🎼 Bài nhạc nền vui nhộn</label>
+      <select id="bgTrackSelect" class="audio-track-select"></select>
+    </div>
+
+    <button id="btnTestCheer" class="cheer-test-btn">👏 Vỗ tay hoan hô chúc mừng!</button>
+  </div>
 
   <!-- Hint Toast / Live Event Banner -->
   <div id="eventBanner" class="event-banner hidden">
