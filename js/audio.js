@@ -9,6 +9,56 @@ class SoundEngine {
     this.suspenseTimer = null;
     this.bgStep = 0;
     this.suspenseStep = 0;
+    this.viVoice = null;
+    this.initSpeechVoices();
+  }
+
+  initSpeechVoices() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const pickVietnameseVoice = () => {
+      const voices = window.speechSynthesis.getVoices() || [];
+      // Prefer natural Vietnamese voices (Edge HoaiMy/NamMinh, Google Tiếng Việt, or any vi-VN voice)
+      this.viVoice =
+        voices.find((v) => /vi/i.test(v.lang) && /HoaiMy|Natural|Google/i.test(v.name)) ||
+        voices.find((v) => /^vi/i.test(v.lang)) ||
+        voices.find((v) => /vietnam/i.test(v.name)) ||
+        null;
+    };
+    pickVietnameseVoice();
+    window.speechSynthesis.onvoiceschanged = pickVietnameseVoice;
+  }
+
+  speakInvite(studentNames) {
+    if (!this.soundEnabled) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const names = (Array.isArray(studentNames) ? studentNames : [studentNames])
+      .map((n) => String(n || '').trim())
+      .filter(Boolean);
+    if (names.length === 0) return;
+
+    const text =
+      names.length === 1
+        ? `Mời bạn ${names[0]}`
+        : `Mời các bạn ${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}`;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'vi-VN';
+      if (this.viVoice) utter.voice = this.viVoice;
+      utter.rate = 0.96;
+      utter.pitch = 1.05;
+      utter.volume = 1.0;
+      window.speechSynthesis.speak(utter);
+    } catch (err) {
+      console.warn('Speech synthesis unavailable:', err);
+    }
+  }
+
+  stopSpeaking() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
   }
 
   ensureContext() {
@@ -26,6 +76,7 @@ class SoundEngine {
     this.soundEnabled = enabled;
     if (!enabled) {
       this.stopSuspenseLoop();
+      this.stopSpeaking();
     }
   }
 

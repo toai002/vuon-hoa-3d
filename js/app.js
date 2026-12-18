@@ -427,9 +427,10 @@ async function startPicking(keepPrevious = false) {
   sessionRounds.push({ roundNum, winnerIds, special });
   btnPickNext.classList.remove('hidden');
 
-  // Delay slightly so class enjoys the 3D flower zoom & confetti before modal appears
+  // Delay slightly so class enjoys the 3D flower zoom, celebratory fanfare & confetti before modal + voice announcement
   setTimeout(() => {
     showWinnerModal(winners, special, roundNum);
+    soundEngine.speakInvite(winners.map((w) => w.name));
   }, 950);
 }
 
