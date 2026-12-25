@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đua Vịt 3D - Chọn Học Trò</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="top-hud">
+    <div class="hud-left">
+      <a href="../index.html" class="icon-btn" title="Về trang chủ chọn trò chơi" style="text-decoration:none;">🏠</a>
+      <div class="brand-pill">
+        <span class="brand-icon">🦆</span>
+        <div>
+          <h1 class="brand-title">Đua Vịt 3D</h1>
+          <div class="class-selector-wrap">
+            <select id="classSelect" class="class-select" title="Chọn lớp học"></select>
+            <span id="statsBadge" class="stats-badge">16/16 sẵn sàng</span>
+            <span id="roundBadge" class="round-badge hidden">Vòng 1/3</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <!-- Theme Switcher -->
+      <div class="segmented-control" role="group" aria-label="Bối cảnh dòng sông">
+        <button class="seg-btn active" data-theme="morning" title="Ban mai nắng ấm">☀️ Sáng</button>
+        <button class="seg-btn" data-theme="sunset" title="Hoàng hôn rực rỡ">🌅 Chiều</button>
+        <button class="seg-btn" data-theme="night" title="Sông đêm đom đóm">🌙 Đêm</button>
+      </div>
+
+      <button id="btnCamFront" class="icon-btn" title="Góc nhìn trực diện vạch xuất phát">🎯</button>
+      <button id="btnCamOverview" class="icon-btn" title="Góc nhìn toàn cảnh đường đua">🎥</button>
+      <button id="btnSound" class="icon-btn" title="Bật/tắt âm thanh hiệu ứng">🔊</button>
+      <button id="btnMusic" class="icon-btn" title="Bật/tắt nhạc nền">🎵</button>
+      <button id="btnAudioPanel" class="icon-btn" title="Tùy chỉnh âm lượng & chọn nhạc nền">🎚️</button>
+      <button id="btnOpenDrawer" class="primary-pill-btn">👩‍🏫 Quản lý lớp</button>
+    </div>
+  </header>
+
+  <!-- Audio Settings Popover -->
+  <div id="audioPopover" class="audio-popover hidden">
+    <div class="audio-popover-header">
+      <span>🎚️ Cài đặt Âm thanh & Nhạc nền</span>
+      <button id="btnCloseAudio" class="audio-close-btn" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="audio-row">
+      <div class="audio-label-row">
+        <label for="sfxVolumeSlider">🔊 Hiệu ứng & Giọng đọc</label>
+        <span id="sfxVolumeVal">85%</span>
+      </div>
+      <input type="range" id="sfxVolumeSlider" min="0" max="100" value="85" />
+    </div>
+
+    <div class="audio-row">
+      <div class="audio-label-row">
+        <label for="musicVolumeSlider">🎵 Âm lượng nhạc nền</label>
+        <span id="musicVolumeVal">45%</span>
+      </div>
+      <input type="range" id="musicVolumeSlider" min="0" max="100" value="45" />
+    </div>
+
+    <div class="audio-row">
+      <label for="bgTrackSelect" class="audio-select-label">🎼 Bài nhạc nền vui nhộn</label>
+      <select id="bgTrackSelect" class="audio-track-select"></select>
+    </div>
+
+    <button id="btnTestCheer" class="cheer-test-btn">👏 Vỗ tay hoan hô chúc mừng!</button>
+  </div>
+
+  <!-- Countdown Overlay (3 - 2 - 1 - XUẤT PHÁT!) -->
+  <div id="countdownOverlay" class="countdown-overlay hidden">
+    <div id="countdownText" class="countdown-text">3</div>
+  </div>
+
+  <!-- Live Race Leaderboard Pill -->
+  <div id="liveLeaderPill" class="leader-pill hidden">
+    <span class="leader-crown">🏆</span>
+    <span id="liveLeaderText">Đang dẫn đầu: ...</span>
+  </div>
+
+  <!-- Event Banner Toast -->
+  <div id="eventBanner" class="event-banner hidden">
+    <span id="eventBannerIcon" class="event-icon">🦆</span>
+    <span id="eventBannerText">Sẵn sàng xuất phát!</span>
+  </div>
+
+  <!-- Hint Pill -->
+  <div id="gardenHint" class="garden-hint">
+    💡 Kéo chuột để xoay 3D • Nhấp chú vịt để đánh dấu vắng mặt • Chuột phải / Shift+Click để lén chọn trước
+  </div>
+
+  <!-- Bottom Action Dock -->
+  <footer class="bottom-dock">
+    <div class="dock-group">
+      <label class="dock-label">Chọn Top:</label>
+      <div class="count-pills" id="winnerCountGroup">
+        <button class="count-btn active" data-count="1">1</button>
+        <button class="count-btn" data-count="2">2</button>
+        <button class="count-btn" data-count="3">3</button>
+      </div>
+    </div>
+
+    <div class="dock-group">
+      <label class="dock-label">Số vòng:</label>
+      <div class="count-pills" id="roundCountGroup">
+        <button class="count-btn active" data-rounds="1">1</button>
+        <button class="count-btn" data-rounds="3">3</button>
+        <button class="count-btn" data-rounds="5">5</button>
+        <button class="count-btn" data-rounds="0" title="Đua liên tục nhiều vòng">∞</button>
+      </div>
+    </div>
+
+    <div class="dock-group">
+      <label class="dock-label">Thời gian:</label>
+      <div class="count-pills" id="durationGroup">
+        <button class="count-btn" data-sec="8">8s</button>
+        <button class="count-btn active" data-sec="12">12s</button>
+        <button class="count-btn" data-sec="16">16s</button>
+      </div>
+    </div>
+
+    <button id="btnStartRace" class="launch-btn">
+      <span class="launch-icon">🏁</span>
+      <span class="launch-text">Bắt Đầu Đua Vịt!</span>
+      <span id="secretIndicatorDot" class="secret-dot hidden" aria-hidden="true"></span>
+    </button>
+
+    <div class="dock-group dock-toggles">
+      <label class="toggle-chip" title="Ẩn chú vịt quán quân vòng trước khỏi đường đua ở các vòng sau">
+        <input type="checkbox" id="chkNoRepeat" checked />
+        <span>Ẩn quán quân vòng trước</span>
+      </label>
+      <button id="btnResetRace" class="mini-btn danger-soft" title="Đưa tất cả các chú vịt về vạch xuất phát">🔄 Làm mới đường đua</button>
+    </div>
+  </footer>
+
+  <!-- Full-Screen Illustrated Winner Celebration Modal -->
+  <div id="winnerModal" class="modal-overlay hidden">
+    <div class="winner-poster-stage">
+      <img src="assets/winner-bg.jpg" alt="Chúc mừng về đích" class="winner-poster-bg" draggable="false" />
+
+      <!-- Dynamic Student Circular Photo inside Golden Medallion -->
+      <div class="poster-photo-slot">
+        <img id="winnerPosterPhoto" src="" alt="Học sinh chiến thắng" />
+      </div>
+
+      <!-- Dynamic Rank Override Badge (only shown if viewing Rank 2 or 3) -->
+      <div id="winnerRankOverride" class="poster-rank-override hidden">HẠNG 2</div>
+
+      <!-- Dynamic Student Name inside Golden Stitched Ribbon -->
+      <div id="winnerPosterName" class="poster-name-slot">Minh Anh</div>
+
+      <!-- Top 2 / Top 3 Quick Switcher Pills (hidden when only 1 winner) -->
+      <div id="winnerTabsBar" class="poster-winner-tabs hidden"></div>
+
+      <!-- 3 Transparent Clickable Hotspots Aligned Exactly Over the Illustrated Buttons -->
+      <button id="btnWinnerNext" class="poster-hotspot hotspot-next" title="Đua lượt tiếp theo" aria-label="Đua lượt tiếp theo"></button>
+      <button id="btnWinnerRepick" class="poster-hotspot hotspot-repick" title="Đua lại lượt này" aria-label="Đua lại lượt này"></button>
+      <button id="btnWinnerClose" class="poster-hotspot hotspot-close" title="Đóng" aria-label="Đóng"></button>
+    </div>
+  </div>
+
+  <!-- Teacher Class Management Drawer -->
+  <aside id="managerDrawer" class="drawer hidden">
+    <div class="drawer-header">
+      <h2>👩‍🏫 Quản Lý Lớp & Học Trò</h2>
+      <button id="btnCloseDrawer" class="close-btn" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Class Controls -->
+      <section class="drawer-section">
+        <h3>📚 Lớp học</h3>
+        <div class="row-gap">
+          <input type="text" id="newClassName" placeholder="Tên lớp mới (VD: Lớp 5A)..." />
+          <button id="btnAddClass" class="small-primary-btn">+ Tạo lớp</button>
+        </div>
+        <div class="row-gap mt-8">
+          <button id="btnRenameClass" class="small-btn">✏️ Đổi tên lớp hiện tại</button>
+          <button id="btnDeleteClass" class="small-btn danger-soft">🗑️ Xóa lớp</button>
+        </div>
+      </section>
+
+      <!-- Bulk Photo Upload -->
+      <section class="drawer-section">
+        <h3>📸 Thêm nhanh bằng ảnh khuôn mặt</h3>
+        <p class="helper-text">Chọn nhiều ảnh cùng lúc — hệ thống tự cắt tròn vào bong bóng trên đầu vịt và lấy tên file làm tên học trò.</p>
+        <label class="upload-dropzone" for="bulkPhotoInput">
+          <span>📁 Chọn nhiều ảnh học trò (.jpg, .png, .webp)</span>
+          <input type="file" id="bulkPhotoInput" accept="image/*" multiple hidden />
+        </label>
+      </section>
+
+      <!-- Add Single Student -->
+      <section class="drawer-section">
+        <h3>🐣 Thêm 1 học trò</h3>
+        <div class="row-gap">
+          <input type="text" id="singleStudentName" placeholder="Họ tên học trò..." />
+        </div>
+        <div class="row-gap mt-8">
+          <label class="small-btn file-label">
+            🖼️ Chọn ảnh (tùy chọn)
+            <input type="file" id="singlePhotoInput" accept="image/*" hidden />
+          </label>
+          <span id="singlePhotoStatus" class="helper-inline">Chưa chọn ảnh</span>
+          <button id="btnAddStudent" class="small-primary-btn">➕ Thêm vào đường đua</button>
+        </div>
+      </section>
+
+      <!-- Student List -->
+      <section class="drawer-section">
+        <div class="section-header-row">
+          <h3>🦆 Danh sách học trò (<span id="drawerStudentCount">0</span>)</h3>
+          <div class="row-gap">
+            <button id="btnFill35Demo" class="text-btn" title="Tạo nhanh 35 học trò mẫu">🐣 35 mẫu</button>
+          </div>
+        </div>
+        <div id="secretDrawerNotice" class="secret-notice hidden">
+          <span>🎯 Lén chọn về nhất theo vòng: <strong id="secretNamesText"></strong></span>
+          <button id="btnClearSecret" class="text-btn">Hủy hết</button>
+        </div>
+        <p class="helper-text">💡 Mẹo giáo viên: Nhấn lần lượt nút 🎯 (hoặc <strong>Chuột phải / Shift+Click</strong> chú vịt) để lén chọn học trò về nhất cho <strong>Vòng 1, Vòng 2, Vòng 3...</strong></p>
+        <div id="studentListContainer" class="student-list"></div>
+      </section>
+
+      <!-- Backup / Restore (Compatible with Vuon Hoa 3D!) -->
+      <section class="drawer-section">
+        <h3>💾 Sao lưu & Nhập chung từ Vườn Hoa 3D</h3>
+        <p class="helper-text">Bạn có thể nhập trực tiếp file <code>.json</code> đã xuất từ game Vườn Hoa 3D vào đây!</p>
+        <div class="row-gap">
+          <button id="btnExportData" class="small-btn">⬇️ Xuất file lớp (.json)</button>
+          <label class="small-btn file-label">
+            ⬆️ Nhập file (.json)
+            <input type="file" id="importDataInput" accept=".json" hidden />
+          </label>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Hidden file input for replacing a student's photo -->
+  <input type="file" id="replacePhotoInput" accept="image/*" hidden />
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
