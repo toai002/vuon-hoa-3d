@@ -433,7 +433,6 @@ async function startDuckRace() {
 
   setTimeout(() => {
     showWinnerModal(winners);
-    soundEngine.speakInvite(winners.map((w) => w.name));
   }, 950);
 }
 
